@@ -2,8 +2,8 @@
 /*
  * Copyright (c) 2026 Authors of shirudo
  *
- * Operator-side BPF compilation with a fixed clang and llc, and a
- * fixed rustc or the pinned rustup toolchain.
+ * Operator-side BPF compilation with a fixed clang and llc, a fixed
+ * rustc or the pinned rustup toolchain, and the pinned TinyGo.
  */
 
 #include <errno.h>
@@ -20,6 +20,7 @@
 #include <shirudo/misc.h>
 #include <shirudo/string.h>
 
+#include "bpm.h"
 #include "compile.h"
 #include "io.h"
 #include "package.h"
@@ -37,6 +38,7 @@
 #define BUILD_MAX_ARGS	64
 #define COMPILER_OUTPUT_MAX	65536
 #define BPF_RUST_LIBDIR	"lib/rustlib/bpfel-unknown-none/lib"
+#define GO_WORK_TEMPLATE	"/tmp/shirudo-go-XXXXXX"
 
 #if defined(__x86_64__)
 #define RUST_HOST	"x86_64-unknown-linux-gnu"
@@ -593,4 +595,201 @@ int build_compile_rust_core(const char *source, const char *output,
 	}
 	rmdir(dir);
 	return ret;
+}
+
+/*
+ * The paths bpf-go-build takes besides the tools, the include directories
+ * with the -I that bpf_includes() writes before them.
+ */
+struct go_build {
+	char source[PATH_MAX];
+	char output[PATH_MAX];
+	char vmlinux_h[PATH_MAX];
+	char library[PATH_MAX];
+	char inc_libbpf[PATH_MAX + 8];
+	char inc_own[PATH_MAX + 8];
+};
+
+static int check_go_tools(void)
+{
+	static const char *const tools[][2] = {
+		{ "tinygo", TINYGO_PATH }, { "go", GO_PATH },
+		{ "bpf-go-build", BPF_GO_BUILD_PATH }, { "clang", CLANG_PATH },
+		{ "llvm-link", LLVM_LINK_PATH }, { "opt", OPT_PATH },
+		{ "llc", LLC_PATH },
+	};
+	size_t i;
+	int ret;
+
+	if (BPF_GO_SOURCE_PATH[0] != '/') {
+		pr_err("%s: Go library path must be absolute", build_cmd);
+		return -EINVAL;
+	}
+	for (i = 0; i < ARRAY_SIZE(tools); i++) {
+		if (tools[i][1][0] != '/') {
+			pr_err("%s: %s path must be absolute", build_cmd, tools[i][0]);
+			return -EINVAL;
+		}
+		ret = compiler_executable(tools[i][0], tools[i][1]);
+		if (ret)
+			return ret;
+	}
+	return 0;
+}
+
+static int check_tinygo_release(const char *version)
+{
+	const char *release = str_after_prefix(version, "tinygo version ");
+	size_t len = release ? span_until(release, strlen(release), "\n ") : 0;
+
+	if (!len) {
+		pr_err("%s: %s version did not report a TinyGo version", build_cmd,
+		       TINYGO_PATH);
+		return -EINVAL;
+	}
+	if (span_equals_str(release, len, TINYGO_VERSION))
+		return 0;
+	pr_err("%s: %s is TinyGo %.*s, and the helper runs only TinyGo %s",
+	       build_cmd, TINYGO_PATH, (int)len, release, TINYGO_VERSION);
+	return -EINVAL;
+}
+
+/* llc reads the IR TinyGo writes, so TinyGo's LLVM may not be newer. */
+static int check_tinygo_llvm(const char *version)
+{
+	static const char *const llc_args[] = { LLC_PATH, "--version", NULL };
+	__u64 tinygo_major, llc_major;
+	char *llc_version = NULL;
+	int ret;
+
+	if (llvm_major(version, &tinygo_major)) {
+		pr_err("%s: %s version did not report an LLVM major version",
+		       build_cmd, TINYGO_PATH);
+		return -EINVAL;
+	}
+	ret = run_compiler(LLC_PATH, llc_args, &llc_version);
+	if (!ret && !llc_version)
+		ret = -EIO;
+	if (!ret)
+		ret = llc_llvm_major(llc_version, &llc_major);
+	xstrfree(llc_version);
+	if (ret)
+		return ret;
+	if (tinygo_major <= llc_major)
+		return 0;
+	pr_err("%s: tinygo uses LLVM %llu, newer than LLVM %llu in %s",
+	       build_cmd, tinygo_major, llc_major, LLC_PATH);
+	return -EINVAL;
+}
+
+static int check_tinygo(void)
+{
+	static const char *const args[] = { TINYGO_PATH, "version", NULL };
+	char *version = NULL;
+	int ret;
+
+	ret = run_compiler(TINYGO_PATH, args, &version);
+	if (!ret && !version)
+		ret = -EIO;
+	if (!ret)
+		ret = check_tinygo_release(version);
+	if (!ret)
+		ret = check_tinygo_llvm(version);
+	xstrfree(version);
+	return ret;
+}
+
+/*
+ * The Go library of the checkout bpf_includes() takes the headers from,
+ * else the installed one.
+ */
+static int bpf_go_library(const char *source, char dir[PATH_MAX])
+{
+	char root[PATH_MAX];
+	int ret;
+
+	if (source_checkout(source, root))
+		ret = strsprintf(dir, PATH_MAX, "%s/bpf/go", root) < 0 ?
+		      -ENAMETOOLONG : 0;
+	else
+		ret = strscpy(dir, BPF_GO_SOURCE_PATH, PATH_MAX) < 0 ?
+		      -ENAMETOOLONG : 0;
+	if (ret || readable_under(dir, "go.mod"))
+		return ret;
+	pr_err("%s: no Go library for %s: %s has no go.mod", build_cmd, source, dir);
+	return -ENOENT;
+}
+
+static int absolute_path(const char *path, char out[PATH_MAX])
+{
+	char cwd[PATH_MAX];
+
+	if (path[0] == '/')
+		return strscpy(out, path, PATH_MAX) < 0 ? -ENAMETOOLONG : 0;
+	if (!getcwd(cwd, sizeof(cwd)))
+		return -errno;
+	return strsprintf(out, PATH_MAX, "%s/%s", cwd, path) < 0 ?
+	       -ENAMETOOLONG : 0;
+}
+
+/*
+ * The driver removes what it writes in the work directory, on failure
+ * too, but a driver killed by a signal leaves its files there.
+ */
+static void remove_go_work_dir(const char *dir)
+{
+	int ret = rmdir(dir) ? -errno : 0;
+
+	if (ret == -ENOTEMPTY)
+		ret = build_remove_tree(dir);
+	if (ret)
+		pr_warn("%s: cannot remove the Go work directory %s: %s",
+			build_cmd, dir, strerror(-ret));
+}
+
+static int run_go_driver(const struct go_build *b)
+{
+	const char *own = b->inc_own[0] ? b->inc_own + 2 : b->inc_libbpf + 2;
+	char dir[] = GO_WORK_TEMPLATE;
+	const char *const argv[] = {
+		BPF_GO_BUILD_PATH, b->source, b->output, dir, b->library,
+		b->vmlinux_h, b->inc_libbpf + 2, own, TINYGO_PATH, GO_PATH,
+		CLANG_PATH, LLVM_LINK_PATH, OPT_PATH, LLC_PATH, NULL,
+	};
+	int ret;
+
+	if (!mkdtemp(dir)) {
+		ret = -errno;
+		pr_err("%s: cannot create the Go work directory %s: %s",
+		       build_cmd, GO_WORK_TEMPLATE, strerror(-ret));
+		return ret;
+	}
+	ret = run_compiler(BPF_GO_BUILD_PATH, argv, NULL);
+	remove_go_work_dir(dir);
+	return ret;
+}
+
+int build_compile_go(const char *source, const char *output,
+		     const char *vmlinux_h)
+{
+	struct go_build b = {};
+	int ret;
+
+	ret = check_go_tools();
+	if (!ret)
+		ret = check_tinygo();
+	if (!ret)
+		ret = bpf_includes(source, b.inc_libbpf, b.inc_own,
+				   sizeof(b.inc_libbpf));
+	if (!ret)
+		ret = bpf_go_library(source, b.library);
+	if (!ret)
+		ret = absolute_path(source, b.source);
+	if (!ret)
+		ret = absolute_path(output, b.output);
+	if (!ret)
+		ret = absolute_path(vmlinux_h, b.vmlinux_h);
+	if (ret)
+		return ret;
+	return run_go_driver(&b);
 }

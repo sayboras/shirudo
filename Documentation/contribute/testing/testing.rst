@@ -24,6 +24,23 @@ Before you begin
   ``cryptsetup-bin`` and ``mkfs.ext4`` from ``e2fsprogs`` for the image
   tests, ``libtpms-dev`` for the TPM simulator helper and ``rpmbuild``
   for the rpm packaging test.
+- For the cases of ``t3024`` that run TinyGo: ``bpf-go-build``, which
+  ``cargo build --offline --locked --release -p bpf-go --manifest-path
+  vendor/bpf-rs/Cargo.toml`` builds, and a helper built with the stubs
+  of :src:`testing/fixtures/tinygo-stub/`. Export the three variables,
+  so that the helper is built with them and the test finds them, and
+  remove ``tools/shirudo-build/compile.o``, which make does not rebuild
+  when only a variable changes:
+
+  .. code-block:: sh
+
+     export SHIRUDO_TINYGO_PATH=$PWD/testing/fixtures/tinygo-stub/tinygo \
+         SHIRUDO_GO_PATH=$PWD/testing/fixtures/tinygo-stub/go \
+         SHIRUDO_BPF_GO_BUILD_PATH=$PWD/vendor/bpf-rs/target/release/bpf-go-build
+     rm -f tools/shirudo-build/compile.o
+     make -C testing functional/upatch VM=0 TEST_FILTER='^t3024-'
+
+  Without them those cases skip.
 - For the ``ci-checks`` tests: ``git``, ``jq``, ``pkg-config``,
   ``readelf``, ``spatch`` from Coccinelle with ``libpython3-dev``,
   which its Python rules load, and the kernel's

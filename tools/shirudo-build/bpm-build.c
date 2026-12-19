@@ -1312,7 +1312,8 @@ int build_upatch_name(const char *source, char *out, size_t cap)
 	if (name_has_suffix(out, n, ".bpf.c") ||
 	    name_has_suffix(out, n, ".bpf.o"))
 		out[n - 6] = '\0';
-	else if (name_has_suffix(out, n, ".bpf.rs"))
+	else if (name_has_suffix(out, n, ".bpf.rs") ||
+		 name_has_suffix(out, n, ".bpf.go"))
 		out[n - 7] = '\0';
 	else if (name_has_suffix(out, n, ".o"))
 		out[n - 2] = '\0';
@@ -1364,7 +1365,7 @@ static const char *build_vmlinux_from_cwd(char *out, size_t cap)
 	return NULL;
 }
 
-static int build_remove_tree(const char *path)
+int build_remove_tree(const char *path)
 {
 	struct dirent *entry;
 	struct stat st;

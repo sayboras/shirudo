@@ -322,6 +322,19 @@ unit tests offline with the pinned Rust toolchain.
        Mixed Beefiles exercise signed load and unload pairs, Rust
        toolchain metadata, and the ``--vmlinux`` checks for Rust-only and
        prebuilt-only packages.
+   * - ``t3024-go-build``
+     - A ``.bpf.go`` input without ``--experimental-go``, the option with
+       another input, a plain ``.go`` input and the C and Rust options are
+       refused. With a helper built for the TinyGo stub of
+       :src:`testing/fixtures/tinygo-stub/` and the cargo-built
+       ``bpf-go-build``, the stub's IR goes through the driver into a
+       signed upatch, beside the input or under ``-o``, ``--name`` and
+       ``--emit-artifacts``, and two builds of one source give the same
+       object. A TinyGo of another version, one whose version only
+       starts with the pinned one, one with a newer LLVM than ``llc`` and
+       a TinyGo that fails are refused. No build leaves a
+       ``/tmp/shirudo-go-*`` work directory, not even one whose driver a
+       signal kills. Without that helper these cases skip.
    * - ``t3101-target-fixtures``
      - Prebuilt fixtures load and unload, foreign and own-keyring
        fixtures are refused, a map fixture exports.
