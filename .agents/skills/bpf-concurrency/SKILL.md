@@ -4,6 +4,7 @@ description: Writes or reviews BPF code in a shirudo upatch whose runs share sta
 paths:
   - "upatches/**/*.bpf.c"
   - "upatches/**/*.bpf.rs"
+  - "upatches/**/*.bpf.go"
   - "upatches/**/*.h"
 ---
 
