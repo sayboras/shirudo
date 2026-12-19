@@ -144,6 +144,21 @@ static bool checkout_root(const char *start, char root[PATH_MAX])
 	}
 }
 
+/* The checkout the source lies in, else the one the current directory lies in. */
+static bool source_checkout(const char *source, char root[PATH_MAX])
+{
+	char start[PATH_MAX], *slash;
+
+	if (strscpy(start, source, sizeof(start)) >= 0) {
+		slash = strrchr(start, '/');
+		if (slash)
+			*slash = '\0';
+		if (checkout_root(slash ? start : ".", root))
+			return true;
+	}
+	return checkout_root(".", root);
+}
+
 /*
  * The -I options for libbpf's headers and shirudo's: those of the
  * checkout the source lies in or the current directory lies in, else the
@@ -153,16 +168,9 @@ static bool checkout_root(const char *start, char root[PATH_MAX])
 static int bpf_includes(const char *source, char *libbpf, char *own,
 			size_t cap)
 {
-	char start[PATH_MAX], root[PATH_MAX], *slash;
-	bool found = false;
+	char root[PATH_MAX];
 
-	if (strscpy(start, source, sizeof(start)) >= 0) {
-		slash = strrchr(start, '/');
-		if (slash)
-			*slash = '\0';
-		found = checkout_root(slash ? start : ".", root);
-	}
-	if (found || checkout_root(".", root)) {
+	if (source_checkout(source, root)) {
 		if (strsprintf(libbpf, cap, "-I%s/vendor/libbpf", root) < 0 ||
 		    strsprintf(own, cap, "-I%s/bpf/lib", root) < 0)
 			return -ENAMETOOLONG;
@@ -341,13 +349,32 @@ static const char *rust_version_field(const char *version, const char *key)
 	return NULL;
 }
 
+/* The major version after "LLVM version " in what llc or tinygo printed. */
+static int llvm_major(const char *version, __u64 *major)
+{
+	const char *at = span_find(version, strlen(version), "LLVM version ");
+
+	if (!at)
+		return -EINVAL;
+	at += sizeof("LLVM version ") - 1;
+	return parse_u64(at, digits(at, strlen(at)), UINT_MAX, major);
+}
+
+static int llc_llvm_major(const char *llc_version, __u64 *major)
+{
+	if (!llvm_major(llc_version, major))
+		return 0;
+	pr_err("%s: %s --version did not report an LLVM major version", build_cmd,
+	       LLC_PATH);
+	return -EINVAL;
+}
+
 static int check_rust_llvm(const struct build_rust_toolchain *toolchain)
 {
 	const char *rust_llvm = rust_version_field(toolchain->rustc_version,
 						 "LLVM version: ");
-	const char *llc_llvm = span_find(toolchain->llc_version,
-					strlen(toolchain->llc_version), "LLVM version ");
 	__u64 rust_major, llc_major;
+	int ret;
 
 	if (!rust_llvm ||
 	    parse_u64(rust_llvm, digits(rust_llvm, strlen(rust_llvm)),
@@ -355,15 +382,9 @@ static int check_rust_llvm(const struct build_rust_toolchain *toolchain)
 		pr_err("%s: rustc -vV did not report an LLVM major version", build_cmd);
 		return -EINVAL;
 	}
-	if (llc_llvm)
-		llc_llvm += sizeof("LLVM version ") - 1;
-	if (!llc_llvm ||
-	    parse_u64(llc_llvm, digits(llc_llvm, strlen(llc_llvm)),
-		      UINT_MAX, &llc_major)) {
-		pr_err("%s: %s --version did not report an LLVM major version", build_cmd,
-		       LLC_PATH);
-		return -EINVAL;
-	}
+	ret = llc_llvm_major(toolchain->llc_version, &llc_major);
+	if (ret)
+		return ret;
 	if (rust_major > llc_major) {
 		pr_err("%s: rustc uses LLVM %llu, newer than LLVM %llu in %s",
 		       build_cmd, rust_major, llc_major, LLC_PATH);
