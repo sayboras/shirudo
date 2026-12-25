@@ -52,7 +52,9 @@
 // main.counts, which shirudo does not pin. Pass unsafe.Pointer(&counts)
 // to MapLookupElem, MapUpdateElem and MapDeleteElem. A field holds 32
 // bits, so map_extra holds at most 4 GiB minus 1: an arena map takes
-// ArenaMapExtra.
+// ArenaMapExtra, as *[bpf.ArenaMapExtra]byte. Its elements are bytes,
+// not int32, because the kernel refuses the BTF of an array larger than
+// 4 GiB minus 1 byte.
 //
 // # Settings
 //

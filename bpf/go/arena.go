@@ -11,7 +11,8 @@ import "unsafe"
 // and no process maps a upatch's arena. It is below 4 GiB because a map
 // field holds 32 bits, and leaves room for an arena of up to 3 GiB
 // before the multiple of 4 GiB that the kernel refuses to let an arena
-// cross.
+// cross. The map field is *[ArenaMapExtra]byte: with int32 elements the
+// array would take 4 GiB, past the largest the kernel's BTF takes.
 const ArenaMapExtra = 1 << 30
 
 // ArenaAllocPages allocates pages contiguous pages of the arena map m and
