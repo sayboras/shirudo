@@ -263,8 +263,10 @@ serializer ``shirudo_serialize__recs`` points the hooks at the other
 table, renders the one they left and empties it with ``SwapUint64``. A
 hook that read the old table's address before the switch can still
 write into that table, so the serializer counts each index taken there
-that it did not render as a lost record, as "Switching buffers" in
-:doc:`/upatches/write/memory-consistency/hazards` says. A hook publishes
+within the table's capacity that it did not render as a lost record, as
+"Switching buffers" in :doc:`/upatches/write/memory-consistency/hazards`
+says. An index past the capacity is a run that found the table full,
+which it counts apart. A hook publishes
 each record by storing its timestamp last with ``StoreReleaseUint64``,
 and the serializer reads the timestamp with ``LoadAcquireUint64``. A
 drain leaves out a record without one and counts it as lost; a peek
