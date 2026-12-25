@@ -41,6 +41,8 @@
 #define COMPILER_OUTPUT_MAX	65536
 #define BPF_RUST_LIBDIR	"lib/rustlib/bpfel-unknown-none/lib"
 #define GO_WORK_TEMPLATE	"/tmp/shirudo-go-XXXXXX"
+#define GO_OBJECT		"object.o"
+#define GO_OBJECT_MAX		(64u << 20)
 
 #if defined(__x86_64__)
 #define RUST_HOST	"x86_64-unknown-linux-gnu"
@@ -70,17 +72,17 @@ static int wait_compiler(pid_t pid, const char *path)
 
 /*
  * Start path with argv, and with envp when it is not NULL, else this
- * process's environment. A tool started with own_group leads a process
- * group of its own, which every process it starts joins.
+ * process's environment. setup, when not NULL, runs in the child before
+ * the exec.
  */
 static pid_t spawn_tool(const char *path, const char *const *argv,
-			const char *const *envp, bool own_group, int out_fd)
+			const char *const *envp, int (*setup)(void), int out_fd)
 {
 	pid_t pid = fork();
 
 	if (pid)
 		return pid;
-	if (own_group && setpgid(0, 0))
+	if (setup && setup())
 		goto fail;
 	/* The tool inherits the pipe as its standard output. */
 	if (out_fd >= 0 && (dup3(out_fd, STDOUT_FILENO, O_CLOEXEC) < 0 ||
@@ -105,7 +107,7 @@ static int run_tool(const char *path, const char *const *argv,
 
 	if (output && pipe2(pipefd, O_CLOEXEC))
 		return -errno;
-	pid = spawn_tool(path, argv, envp, false, pipefd[1]);
+	pid = spawn_tool(path, argv, envp, NULL, pipefd[1]);
 	if (pid < 0) {
 		int err = errno ?: EIO;
 
@@ -792,54 +794,106 @@ static void remove_go_work_dir(const char *dir)
 }
 
 /*
- * The process group of the running driver, for the signal handler, and
- * the signal the helper dies of once the work directory is gone.
+ * The process group of the running driver, for the signal handler; the
+ * signal the helper dies of once its caller has cleaned up; and the
+ * dispositions and mask the helper had before the build.
  */
 static volatile sig_atomic_t go_driver_group, go_caught_signal;
+static const int go_forwarded_signals[] = { SIGHUP, SIGINT, SIGQUIT, SIGTERM };
+static struct sigaction go_saved_actions[ARRAY_SIZE(go_forwarded_signals)];
+static sigset_t go_saved_mask;
 
 static void forward_to_go_driver(int sig)
 {
+	int err = errno;
+
 	go_caught_signal = sig;
-	if (go_driver_group > 0)
+	if (go_driver_group > 0) {
 		kill(-go_driver_group, sig);
+		/* A driver stopped by its terminal gets the signal too. */
+		kill(-go_driver_group, SIGCONT);
+	}
+	errno = err;
 }
 
-static const int go_forwarded_signals[] = { SIGHUP, SIGINT, SIGQUIT, SIGTERM };
-
-static void forward_go_signals(struct sigaction *saved)
+/* A signal the helper inherited as ignored, as under nohup, stays so. */
+static void forward_go_signals(void)
 {
 	struct sigaction forward = { .sa_handler = forward_to_go_driver };
 	size_t i;
 
 	sigemptyset(&forward.sa_mask);
-	for (i = 0; i < ARRAY_SIZE(go_forwarded_signals); i++)
-		sigaction(go_forwarded_signals[i], &forward, &saved[i]);
+	for (i = 0; i < ARRAY_SIZE(go_forwarded_signals); i++) {
+		sigaction(go_forwarded_signals[i], NULL, &go_saved_actions[i]);
+		if (go_saved_actions[i].sa_handler != SIG_IGN)
+			sigaction(go_forwarded_signals[i], &forward, NULL);
+	}
 }
 
-static void restore_go_signals(const struct sigaction *saved)
+static void restore_go_signals(void)
 {
 	size_t i;
 
 	for (i = 0; i < ARRAY_SIZE(go_forwarded_signals); i++)
-		sigaction(go_forwarded_signals[i], &saved[i], NULL);
+		sigaction(go_forwarded_signals[i], &go_saved_actions[i], NULL);
+}
+
+/*
+ * In the driver, before its exec: a process group of its own, which
+ * every process it starts joins, the helper's dispositions and mask
+ * back, and SIGTTOU ignored, so that the group, in the background of a
+ * terminal set to tostop, still writes its diagnostics.
+ */
+static int go_driver_child(void)
+{
+	if (setpgid(0, 0))
+		return -1;
+	restore_go_signals();
+	signal(SIGTTOU, SIG_IGN);
+	return sigprocmask(SIG_SETMASK, &go_saved_mask, NULL);
+}
+
+/*
+ * Wait for the driver without reaping it: until it is reaped, its
+ * process group ID goes to no other process.
+ */
+static int wait_go_driver(pid_t pid)
+{
+	siginfo_t info = {};
+
+	while (waitid(P_PID, pid, &info, WEXITED | WNOWAIT)) {
+		if (errno != EINTR)
+			return -errno;
+	}
+	if (info.si_code == CLD_EXITED && !info.si_status)
+		return 0;
+	if (info.si_code == CLD_EXITED) {
+		pr_err("%s exited with status %d", BPF_GO_BUILD_PATH,
+		       info.si_status);
+		return -EIO;
+	}
+	pr_err("%s killed by signal %d", BPF_GO_BUILD_PATH, info.si_status);
+	return -EINTR;
 }
 
 /*
  * A driver killed alone leaves TinyGo and its children running in the
  * work directory. They are in the driver's process group, and, with the
  * helper their subreaper, its children once the driver is gone: kill
- * the group and reap it before the work directory goes.
+ * the group and reap it, the driver last, before the work directory goes.
  */
 static void reap_go_driver_group(pid_t group)
 {
 	kill(-group, SIGKILL);
+	go_driver_group = 0;
 	while (waitpid(-group, NULL, 0) > 0 || errno == EINTR)
 		;
 }
 
 static int run_go_driver_process(const char *const *argv)
 {
-	struct sigaction saved[ARRAY_SIZE(go_forwarded_signals)];
+	sigset_t block;
+	size_t i;
 	int ret;
 	pid_t pid;
 
@@ -849,47 +903,110 @@ static int run_go_driver_process(const char *const *argv)
 		       build_cmd, strerror(-ret));
 		return ret;
 	}
-	forward_go_signals(saved);
-	pid = spawn_tool(BPF_GO_BUILD_PATH, argv, NULL, true, -1);
+	/*
+	 * A signal that comes before the driver's group is known waits
+	 * until it is, then reaches the group.
+	 */
+	sigemptyset(&block);
+	for (i = 0; i < ARRAY_SIZE(go_forwarded_signals); i++)
+		sigaddset(&block, go_forwarded_signals[i]);
+	sigprocmask(SIG_BLOCK, &block, &go_saved_mask);
+	if (go_caught_signal)
+		pid = -1, errno = EINTR;
+	else
+		pid = spawn_tool(BPF_GO_BUILD_PATH, argv, NULL,
+				 go_driver_child, -1);
 	if (pid < 0) {
 		ret = -errno;
-		pr_err("fork: %s", strerror(-ret));
+		if (ret != -EINTR)
+			pr_err("fork: %s", strerror(-ret));
+		sigprocmask(SIG_SETMASK, &go_saved_mask, NULL);
 	} else {
 		/* The child sets it too: the group exists whichever runs first. */
 		setpgid(pid, pid);
 		go_driver_group = pid;
-		ret = wait_compiler(pid, BPF_GO_BUILD_PATH);
+		sigprocmask(SIG_SETMASK, &go_saved_mask, NULL);
+		ret = wait_go_driver(pid);
 		reap_go_driver_group(pid);
-		go_driver_group = 0;
 	}
-	restore_go_signals(saved);
 	prctl(PR_SET_CHILD_SUBREAPER, 0, 0, 0, 0);
 	return ret;
 }
 
+/*
+ * The driver writes the object, and its temporary file, in the work
+ * directory, which goes whatever happens to the driver; the helper then
+ * moves the object into place.
+ */
+static int move_go_object(const char *from, const char *to)
+{
+	unsigned char *data = NULL;
+	size_t len;
+	int fd, ret;
+
+	if (!rename(from, to))
+		return 0;
+	if (errno != EXDEV)
+		return -errno;
+	ret = read_file(from, GO_OBJECT_MAX, &data, &len);
+	if (ret)
+		return ret;
+	fd = open(to, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+	if (fd < 0) {
+		ret = -errno;
+	} else {
+		ret = write_complete(fd, data, len);
+		if (close(fd) && !ret)
+			ret = -errno;
+	}
+	xfree(data, len + 1);
+	return ret;
+}
+
+/*
+ * The helper forwards the signals from before it creates the work
+ * directory until it has removed it, so that one signal, or a second
+ * during the removal, leaves no directory behind.
+ */
 static int run_go_driver(const struct go_build *b)
 {
 	const char *own = b->inc_own[0] ? b->inc_own + 2 : b->inc_libbpf + 2;
 	char dir[] = GO_WORK_TEMPLATE;
+	char object[sizeof(dir) + sizeof(GO_OBJECT)];
 	const char *const argv[] = {
-		BPF_GO_BUILD_PATH, b->source, b->output, dir, b->library,
+		BPF_GO_BUILD_PATH, b->source, object, dir, b->library,
 		b->vmlinux_h, b->inc_libbpf + 2, own, TINYGO_PATH, GO_PATH,
 		CLANG_PATH, LLVM_LINK_PATH, OPT_PATH, LLC_PATH, NULL,
 	};
 	int ret;
 
+	go_caught_signal = 0;
+	forward_go_signals();
 	if (!mkdtemp(dir)) {
 		ret = -errno;
 		pr_err("%s: cannot create the Go work directory %s: %s",
 		       build_cmd, GO_WORK_TEMPLATE, strerror(-ret));
-		return ret;
+	} else {
+		ret = strsprintf(object, sizeof(object), "%s/%s", dir,
+				 GO_OBJECT) < 0 ? -ENAMETOOLONG : 0;
+		if (!ret)
+			ret = run_go_driver_process(argv);
+		if (!ret && !go_caught_signal) {
+			ret = move_go_object(object, b->output);
+			if (ret)
+				pr_err("%s: cannot move %s to %s: %s", build_cmd,
+				       object, b->output, strerror(-ret));
+		}
+		remove_go_work_dir(dir);
 	}
-	go_caught_signal = 0;
-	ret = run_go_driver_process(argv);
-	remove_go_work_dir(dir);
+	restore_go_signals();
+	return go_caught_signal ? -EINTR : ret;
+}
+
+void build_raise_go_signal(void)
+{
 	if (go_caught_signal)
 		raise(go_caught_signal);
-	return ret;
 }
 
 int build_compile_go(const char *source, const char *output,

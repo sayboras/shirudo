@@ -500,7 +500,21 @@ FORCE_VMLINUX_BTF:
 
 # ----- phase 3: compile rules -------------------------------------
 
-tools/shirudo-build/compile.o: Makefile.shirudo Makefile.version
+# The helper runs only the tools whose paths it was built with: a build
+# with other paths rebuilds it, so that a helper built for the stubs of
+# t3024 does not outlive the test.
+TOOL_PATH_STAMP := build/tool-paths
+TOOL_PATHS := $(filter -D%,$(CFLAGS_BASE)) $(SHIRUDO_BPF_SYS_INCDIR)
+
+.PHONY: FORCE_TOOL_PATHS
+FORCE_TOOL_PATHS:
+
+$(TOOL_PATH_STAMP): FORCE_TOOL_PATHS
+	$(Q)mkdir -p $(dir $@)
+	$(Q)printf '%s\n' '$(subst ','\'',$(TOOL_PATHS))' | cmp -s - $@ 2>/dev/null || \
+	    printf '%s\n' '$(subst ','\'',$(TOOL_PATHS))' > $@
+
+tools/shirudo-build/compile.o: Makefile.shirudo Makefile.version $(TOOL_PATH_STAMP)
 
 ifneq ($(SHIRUDO_BPF_SYS_INCDIR),)
 tools/shirudo-build/compile.o: CFLAGS += -DBPF_SYS_INCDIR='"$(SHIRUDO_BPF_SYS_INCDIR)"'

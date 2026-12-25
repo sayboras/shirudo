@@ -216,6 +216,10 @@ jobs:
         if: github.event_name != 'merge_group' && matrix.suite == 'unit'
         run: .github/scripts/test-bpf-rs.sh
 
+      - name: Check the Go build with the TinyGo stubs
+        if: github.event_name != 'merge_group' && matrix.suite == 'unit'
+        run: .github/scripts/test-go-build.sh
+
       - name: Run unit tests
         if: github.event_name != 'merge_group' && (matrix.suite == 'unit' || matrix.suite == 'host')
         env:

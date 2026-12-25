@@ -229,7 +229,8 @@ file, the eventlog record and the target of its unload directive.
        builder refuses anything else,
        and the target refuses it again at load.
    * - name from ``shirudo build``
-     - The input's base name without ``.bpf.c``, ``.bpf.rs``, ``.bpf.o`` or ``.o``.
+     - The input's base name without ``.bpf.c``, ``.bpf.rs``, ``.bpf.go``,
+       ``.bpf.o`` or ``.o``.
        ``--name`` sets another.
    * - name in a package
      - The base name of the ``source`` in the Beefile, the same rule

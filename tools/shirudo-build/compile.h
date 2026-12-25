@@ -32,5 +32,7 @@ int build_compile_rust_core(const char *source, const char *output,
 
 int build_compile_go(const char *source, const char *output,
 		     const char *vmlinux_h);
+/* Die of the signal that stopped a Go build, once the caller cleaned up. */
+void build_raise_go_signal(void);
 
 #endif /* SHIRUDO_BUILD_COMPILE_H */

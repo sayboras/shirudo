@@ -336,7 +336,8 @@ unit tests offline with the pinned Rust toolchain.
        without the caller's environment. No build leaves its
        ``/tmp/shirudo-go-*`` work directory, not even one whose driver a
        signal kills, and that build leaves no TinyGo running. Without
-       that helper these cases skip.
+       that helper these cases skip; the unit job of CI builds it with
+       :src:`.github/scripts/test-go-build.sh`, where a skip fails.
    * - ``t3101-target-fixtures``
      - Prebuilt fixtures load and unload, foreign and own-keyring
        fixtures are refused, a map fixture exports.

@@ -618,6 +618,7 @@ out:
 		unlink(temp_bpf_o);
 		xstrfree(temp_bpf_o);
 	}
+	build_raise_go_signal();
 
 	if (ret == 0 && emit_artifacts) {
 		printf("emitted:\n");

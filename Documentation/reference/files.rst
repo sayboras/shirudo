@@ -73,10 +73,28 @@ Operator host
      - Checks keepalive quotes for a telemetry backend. A static PIE.
        It reads standard input alone and writes no file. See
        :doc:`/reference/cli/quote-check`.
+   * - ``/usr/bin/tinygo``, ``/usr/bin/go``
+     - none
+     - none
+     - The compilers ``shirudo-build`` executes for ``.bpf.go`` input,
+       TinyGo 0.45.0 and the Go it reports.
+   * - ``$(libexecdir)/shirudo/bpf-go-build``
+     - operator package, ``make install-operator``
+     - ``0755``
+     - The driver of a Go build, which runs TinyGo, ``opt`` and ``llc``.
+   * - ``<sharedir>/shirudo/bpf/go/``
+     - operator package, ``make install-operator``
+     - none
+     - The Go library a ``.bpf.go`` program imports, when the source is
+       not in a checkout with its own ``bpf/go``.
    * - ``/tmp/shirudo-build-XXXXXX.bpf.o``
      - ``build``
      - none
      - Temporary object, removed after packaging.
+   * - ``/tmp/shirudo-go-XXXXXX/``
+     - ``build``
+     - ``0700``
+     - Work directory of a Go build, removed when the build ends.
    * - ``$TMPDIR/shirudo-bpm-build.XXXXXX/``
      - ``bpm build``
      - ``0700``

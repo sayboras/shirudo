@@ -147,12 +147,15 @@ Building a upatch
    The paths of TinyGo, Go and the driver are fixed when the helper is
    built (``SHIRUDO_TINYGO_PATH``, ``SHIRUDO_GO_PATH``,
    ``SHIRUDO_BPF_GO_BUILD_PATH``), and ``PATH`` is not searched. The
-   driver removes what it writes in the work directory, and the helper
-   removes the directory. The driver leads a process group of its own:
-   the helper passes a hangup, interrupt, quit or termination signal on
-   to the group and dies of that signal once the directory is gone, and
-   when the driver ends, killed or not, the helper kills what is left
-   of the group and waits for it before it removes the directory.
+   driver writes the object in the work directory, and the helper moves
+   it into place and removes the directory. The driver leads a process
+   group of its own: from before the helper creates the work directory
+   until it has removed it, the helper passes a hangup, interrupt, quit
+   or termination signal on to the group, then dies of that signal once
+   it has removed its temporary files. A signal the helper inherited as
+   ignored, as under ``nohup``, stays ignored. When the driver ends,
+   killed or not, the helper kills what is left of the group and waits
+   for it before it removes the directory.
 #. A ``.bpf.o`` or ``.o`` input is packaged as it is. A ``.jar`` input is
    a Java agent, see `Building a Java upatch`_. Any other input is
    refused.
@@ -342,7 +345,8 @@ Options
      - ``<flags>``, one argument
      - none
      - Further clang flags. They come after the built-in ones, so a
-       ``-mcpu`` among them replaces ``-mcpu=v4``. Refused for Rust input.
+       ``-mcpu`` among them replaces ``-mcpu=v4``. Refused for Rust and
+       Go input.
    * - ``--sysroot``
      - ``<dir>``
      - the host's root
