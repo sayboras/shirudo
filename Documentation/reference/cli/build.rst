@@ -148,8 +148,10 @@ Building a upatch
    built (``SHIRUDO_TINYGO_PATH``, ``SHIRUDO_GO_PATH``,
    ``SHIRUDO_BPF_GO_BUILD_PATH``), and ``PATH`` is not searched. The
    driver writes the object in the work directory, and the helper moves
-   it into place and removes the directory. A failed build leaves an
-   object an earlier ``--emit-artifacts`` build wrote. The driver leads a
+   it into place and removes the directory. A build that fails before
+   the object is in place leaves the object of an earlier
+   ``--emit-artifacts`` build; one that fails or is stopped after it
+   removes the new object. The driver leads a
    process group of its own. After the version checks, from before the
    helper creates its temporary object until it has removed that object
    and the work directory, it passes a hangup, interrupt, quit or

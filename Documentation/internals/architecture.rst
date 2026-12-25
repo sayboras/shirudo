@@ -47,7 +47,9 @@ append``, ``shirudo bpm tree show``, ``shirudo bpm config update``, ``shirudo im
 ``shirudo image verify`` and ``shirudo keys vouch``, execute the separate
 ``shirudo-build`` helper. Only that helper
 links the CMS signer (:src:`util/sign.c`) and the package builder and
-publisher (:src:`tools/shirudo-build/`). It runs ``clang`` to compile BPF,
+publisher (:src:`tools/shirudo-build/`). It runs ``clang`` to compile BPF C,
+``rustc`` and ``llc`` for Rust, and ``bpf-go-build``, which runs TinyGo,
+for Go,
 libbpf's gen_loader to produce the signed loader, and ``veritysetup`` to
 format and check images. The core binary finds it through
 ``SHIRUDO_BUILD``, the compiled-in libexec directory or ``PATH``.

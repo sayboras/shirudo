@@ -247,6 +247,7 @@ static int build_upatch_main(int argc, const char **args,
 	const char *input = NULL;
 	const char *name = NULL;
 	const char *emitted_o = NULL;
+	bool go_object_placed = false;
 	char *temp_bpf_o = NULL;
 	const char *src_path = NULL;
 	char artifact_buf[PATH_MAX];
@@ -607,6 +608,7 @@ static int build_upatch_main(int argc, const char **args,
 				unlink(emitted_o);
 			goto out;
 		}
+		go_object_placed = go_source && emitted_o;
 		src_path = input;	/* anchors relative decoder paths */
 	} else if (name_has_suffix(input, strlen(input), ".o")) {
 		bpf_o = input;		/* decoder paths resolve from the cwd */
@@ -635,11 +637,14 @@ out:
 		unlink(temp_bpf_o);
 		xstrfree(temp_bpf_o);
 	}
-	/* A signal during the packaging leaves no upatch. */
+	/* A signal up to here leaves no upatch. */
 	if (go_source && !ret && build_go_signal_caught()) {
 		unlink(output);
 		ret = -EINTR;
 	}
+	/* Nor does it, or a failed packaging, leave the new object alone. */
+	if (ret && go_object_placed)
+		unlink(emitted_o);
 	if (go_source)
 		build_release_go_signals();
 

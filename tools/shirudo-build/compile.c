@@ -1033,9 +1033,24 @@ void build_hold_go_signals(void)
 	forward_go_signals();
 }
 
+/*
+ * A signal caught, or, once build_block_go_signals() has run, one that
+ * waits blocked and that the helper did not inherit as ignored.
+ */
 bool build_go_signal_caught(void)
 {
-	return go_caught_signal;
+	sigset_t pending;
+	size_t i;
+
+	if (go_caught_signal)
+		return true;
+	if (sigpending(&pending))
+		return false;
+	for (i = 0; i < ARRAY_SIZE(go_forwarded_signals); i++)
+		if (go_saved_actions[i].sa_handler != SIG_IGN &&
+		    sigismember(&pending, go_forwarded_signals[i]))
+			return true;
+	return false;
 }
 
 static sigset_t go_release_mask;
