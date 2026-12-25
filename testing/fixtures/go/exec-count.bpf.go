@@ -19,7 +19,7 @@ type execInfo struct {
 	execs   uint32
 	cpu     uint32
 	oldPid  uint32
-	_       uint32
+	tid     uint32
 	comm    [bpf.TaskCommLen]byte
 }
 
@@ -34,6 +34,15 @@ type execMap struct {
 //go:linkname execs execs
 var execs execMap
 
+// Two results come back in two registers. The build types the function
+// so that the verifier reads both: a load of this program shows it.
+//
+//go:noinline
+func currentIDs() (tgid, tid uint32) {
+	id := bpf.GetCurrentPidTgid()
+	return uint32(id >> 32), uint32(id)
+}
+
 func lookup(tgid *uint32) *execInfo {
 	return (*execInfo)(bpf.MapLookupElem(unsafe.Pointer(&execs), unsafe.Pointer(tgid)))
 }
@@ -41,7 +50,7 @@ func lookup(tgid *uint32) *execInfo {
 //go:section tp_btf/sched_process_exec
 //export count_exec
 func countExec(ctx unsafe.Pointer) int32 {
-	tgid := uint32(bpf.GetCurrentPidTgid() >> 32)
+	tgid, tid := currentIDs()
 	now := bpf.KtimeGetBootNs()
 	info := lookup(&tgid)
 	if info == nil {
@@ -61,6 +70,7 @@ func countExec(ctx unsafe.Pointer) int32 {
 	info.uidGid = bpf.GetCurrentUidGid()
 	info.cpu = bpf.GetSmpProcessorID()
 	info.oldPid = uint32(bpf.Arg(ctx, 1))
+	info.tid = tid
 	bpf.GetCurrentComm(&info.comm)
 	return 0
 }
