@@ -8,6 +8,7 @@
  * this file.
  */
 
+#define BPF_NO_KFUNC_PROTOTYPES
 #include "vmlinux.h"
 #include <bpf/bpf_helpers.h>
 
