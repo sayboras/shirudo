@@ -278,6 +278,34 @@ such a line as it was.
      - Go cannot name a field ``type``, and libbpf reads the map type
        from the BTF member ``type``.
 
+Before it edits a line, the pass refuses a module that would compile to
+an object other than the program its source describes:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Refused
+     - Reason
+   * - A call or a reference from ``@main``, or a function it reaches, to
+       a symbol of package ``main`` or to a ``__shirudo_go_`` function
+       of the library
+     - TinyGo runs a package initializer at build time and leaves in the
+       runtime's start code what it could not run, such as a helper call.
+       A BPF program never runs that code, and ``opt`` drops it.
+   * - A store, an ``atomicrmw`` or a ``cmpxchg`` through a ``.rodata``
+       global, or an ``llvm.memset``, ``llvm.memcpy`` or ``llvm.memmove``
+       into one
+     - The loader fills the settings in. ``opt`` drops a plain store to
+       the constant global, and the verifier refuses a volatile one.
+   * - A global or function with a section whose name holds a character
+       other than an ASCII letter, a digit, ``_`` and ``.``
+     - The kernel takes no other in the name of a program or a map, and
+       llc left a program with such a name out of the object.
+
+TinyGo itself drops a ``.rodata`` setting that the program only writes,
+with the global, before the pass reads the IR.
+
 Names that start with ``llvm.`` are left alone. The pass does not rewrite
 debug names: a BTF type name such as ``[]uint64`` reaches the kernel as
 TinyGo writes it. The 7.4 kernel loads that BTF; 7.3.8 refused it with
@@ -293,7 +321,9 @@ parameter, and llc 23.1.7 crashes in the BPF assembly printer on a
 function whose type has ``DW_CC_nocall`` and a parameter. On the 7.4
 kernel, an out-of-line Go function with two results passes the verifier
 with a 16-byte struct as its BTF return type and fails with
-``R2 !read_ok`` with ``void``.
+``R2 !read_ok`` with ``void`` or an 8-byte struct: llc returns each of
+the two results in a register of its own, and the verifier reads the
+second register only when the return type is larger than 8 bytes.
 
 The second pass runs on the output of ``opt -O2``, as LLVM 23 prints it,
 so that it types only the functions that are left, with the return types
@@ -335,7 +365,11 @@ the type of its first parameter as its BTF return type.
      - ``float32``, ``float64``, ``DW_ATE_float``
    * - ``ptr``
      - A 64-bit pointer to ``void``
-   * - ``{ ... }`` and a named ``%T = type { ... }``
+   * - A struct, named or not, of two integers of at most 64 bits,
+       pointers or floats, such as ``{ i32, i32 }``
+     - A 16-byte structure with members ``r0`` at offset 0 and ``r1`` at
+       offset 64 bits, one register each, of the types below
+   * - Any other ``{ ... }`` or named ``%T = type { ... }``
      - A structure with one member per element, ``r0``, ``r1`` and on,
        each integer, pointer and float aligned to its size and an ``i1``
        stored in a byte

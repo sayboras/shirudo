@@ -79,6 +79,12 @@ kin for 128-bit arithmetic. Then:
   loads on the 7.4 kernel.
 - `bpf_loop` has no wrapper: TinyGo refuses an `//export` function as a
   func value ("cannot use an exported function as value").
+- A package variable needs an initializer TinyGo can run at build time:
+  the build refuses one that is left in the start code, such as a helper
+  call, which a BPF program never runs.
+- Only read a setting: the build refuses a write to one.
+- Name programs, maps and settings with ASCII letters, digits, `_` and
+  `.` only; the build refuses any other character.
 
 ## Build and check
 

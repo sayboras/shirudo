@@ -38,7 +38,8 @@ Source file
 - It declares no license.
 
 This program, :src:`testing/fixtures/go/file-open-deny.bpf.go`, refuses
-every ``open()`` when its setting ``deny_open`` is not 0:
+every ``open()`` by the user its setting ``deny_uid`` names, when its
+setting ``deny_open`` is not 0:
 
 .. literalinclude:: ../../../testing/fixtures/go/file-open-deny.bpf.go
    :language: go
@@ -143,7 +144,8 @@ A setting is a package variable in section ``.rodata`` with a plain
 name, as ``deny_open`` above. Read it through ``runtime/volatile``:
 ``volatile.LoadUint32(&denyOpen)``. The compiler replaces a plain read
 by the value the source gives, and the program then never reads a value
-written into the object.
+written into the object. The build refuses a write to a setting, and a
+setting the program never reads is not in the object.
 
 ``bpm build`` takes no ``.bpf.go`` source in a Beefile yet. To set a
 setting with a ``[[upatches.rodata]]`` entry, build the object first and
@@ -151,7 +153,8 @@ name it as the source. ``shirudo build --experimental-go
 --emit-artifacts file-open-deny.bpf.go`` keeps the object as
 ``file-open-deny.bpf.o`` beside ``file-open-deny.bpf.upatch``. A
 ``[[upatches]]`` table with ``source = "file-open-deny.bpf.o"`` then
-takes a ``[[upatches.rodata]]`` entry with ``symbol = "deny_open"``, as
+takes ``[[upatches.rodata]]`` entries with ``symbol = "deny_open"`` and
+``symbol = "deny_uid"``, as
 :doc:`/reference/formats/beefile` describes, and ``bpm build`` writes
 the generated value into the object before it signs it.
 
@@ -196,7 +199,8 @@ Library
        the address of the first page or 0
    * - ``NewArena(m, addr, size)``
      - An ``Arena``, the ``size`` bytes at ``addr`` of the arena map
-       ``m``
+       ``m``. Its methods refuse every offset when ``addr`` is 0, the
+       address of a failed allocation
 
 The helpers return what their kernel functions return, an error as a
 negative errno; ``bpf.EPERM`` and the other errno constants are
@@ -286,9 +290,16 @@ These stop the build:
   channels, ``defer``, Go maps, ``append``, string concatenation and
   floating point.
 - ``sync/atomic`` loads and stores.
+- A package variable whose initializer TinyGo cannot run at build time,
+  such as one that calls a helper. A BPF program runs no initializer:
+  compute the value in the program.
+- A write to a setting.
+- A program, map or setting whose name holds a character other than an
+  ASCII letter, a digit, ``_`` and ``.``.
 
 For a heap allocation, a kept check and 128-bit arithmetic, the message
-names the function and the cause; ``append``, Go maps and string
+names the function and the cause. For an initializer, a write to a
+setting and a name, it names the line of TinyGo's IR; ``append``, Go maps and string
 concatenation show up as heap allocations. Goroutines, channels,
 ``defer``, floating point and ``sync/atomic`` stop TinyGo or llc with
 their own messages.
