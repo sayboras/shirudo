@@ -1045,17 +1045,20 @@ void build_release_go_signals(void)
 		raise(go_caught_signal);
 }
 
+int build_check_go(void)
+{
+	int ret = check_go_tools();
+
+	return ret ? ret : check_tinygo();
+}
+
 int build_compile_go(const char *source, const char *output,
 		     const char *vmlinux_h)
 {
 	struct go_build b = {};
 	int ret;
 
-	ret = check_go_tools();
-	if (!ret)
-		ret = check_tinygo();
-	if (!ret)
-		ret = bpf_includes(source, b.inc_libbpf, b.inc_own,
+	ret = bpf_includes(source, b.inc_libbpf, b.inc_own,
 				   sizeof(b.inc_libbpf));
 	if (!ret)
 		ret = bpf_go_library(source, b.library);

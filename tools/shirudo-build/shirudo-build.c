@@ -566,9 +566,16 @@ static int build_upatch_main(int argc, const char **args,
 				return 1;
 			}
 		}
-		/* Held until the temporary object is gone. */
-		if (go_source)
+		if (go_source) {
+			ret = build_check_go();
+			if (ret) {
+				pr_err("%s: compile %s: %s", build_cmd, input,
+				       strerror(-ret));
+				return 1;
+			}
+			/* Held until the temporary object is gone. */
 			build_hold_go_signals();
+		}
 		if (emit_artifacts) {
 			ret = derive_artifact_o(output, artifact_buf, sizeof(artifact_buf));
 			if (ret) {
@@ -595,7 +602,8 @@ static int build_upatch_main(int argc, const char **args,
 			ret = build_compile(input, bpf_o, vmlinux_h, extra_cflags);
 		if (ret) {
 			pr_err("%s: compile %s: %s", build_cmd, input, strerror(-ret));
-			if (emitted_o)
+			/* The Go build publishes its object by rename alone. */
+			if (emitted_o && !go_source)
 				unlink(emitted_o);
 			goto out;
 		}
@@ -608,8 +616,6 @@ static int build_upatch_main(int argc, const char **args,
 	}
 
 	if (go_source && build_go_signal_caught()) {
-		if (emitted_o)
-			unlink(emitted_o);
 		ret = -EINTR;
 		goto out;
 	}
@@ -620,6 +626,11 @@ static int build_upatch_main(int argc, const char **args,
 		ret = build_package_load(bpf_o, src_path, output, name,
 					 NULL, 0, is_config ? &config : NULL,
 					 usrc, pkey, cert);
+	}
+	/* A signal during the packaging leaves no upatch. */
+	if (go_source && !ret && build_go_signal_caught()) {
+		unlink(output);
+		ret = -EINTR;
 	}
 
 out:

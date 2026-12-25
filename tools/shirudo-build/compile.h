@@ -31,6 +31,8 @@ int build_compile_rust_core(const char *source, const char *output,
 			    const char *rustc, const char *sysroot,
 			    const char *vmlinux_h);
 
+/* Check the tools a Go build runs, before the build holds the signals. */
+int build_check_go(void);
 int build_compile_go(const char *source, const char *output,
 		     const char *vmlinux_h);
 /*
@@ -38,7 +40,8 @@ int build_compile_go(const char *source, const char *output,
  * on to its driver, and ignores SIGPIPE, from build_hold_go_signals()
  * until build_release_go_signals(), which the caller calls once it has
  * removed its temporary files: it puts the dispositions back and dies of
- * a signal that came meanwhile.
+ * a signal that came meanwhile. A signal that comes during the packaging
+ * has the caller remove the upatch it wrote.
  */
 void build_hold_go_signals(void);
 void build_release_go_signals(void);
