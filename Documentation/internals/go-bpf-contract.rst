@@ -64,7 +64,9 @@ it is built and never searches ``PATH`` for them.
    * - ``<libbpf-include>``
      - The directory that holds ``bpf/bpf_helpers.h``.
    * - ``<shirudo-bpf-include>``
-     - ``bpf/lib``, which holds ``serializer.h`` and ``misc.h``.
+     - ``bpf/lib``, which holds ``serializer.h`` and ``misc.h``. Without a
+       checkout the helper passes the installed include directory,
+       ``<sharedir>/shirudo/bpf/include``, for both include arguments.
    * - ``<tinygo>``, ``<go>``
      - TinyGo 0.45.0 and the Go toolchain TinyGo runs.
    * - ``<clang>``, ``<llvm-link>``, ``<opt>``, ``<llc>``
@@ -191,7 +193,7 @@ the panic path pulls in runtime code that llc cannot compile for BPF.
 ``opt`` and llc. Both levels build the fixtures of
 :src:`testing/fixtures/go/`, and the 7.4 kernel loads the objects of
 both. With ``2``, ``exec-count``, ``arena-records`` and ``probe-read``
-compile to 67, 317 and 87 instructions, with ``z`` to 68, 322 and 87.
+compile to 67, 317 and 91 instructions, with ``z`` to 68, 322 and 91.
 
 The driver clears the environment of every tool it runs. clang,
 ``llvm-link``, ``opt`` and llc run with an empty one, so that no variable
@@ -260,6 +262,10 @@ such a line as it was.
        is the CPU clang gives the shim. LLVM 23.1.7 inlines the shim and
        llc compiles for ``-mcpu=v4`` with either value. A jump table is a
        load from ``.rodata`` at an offset the verifier cannot bound.
+       TinyGo runs before the attribute is set, but a dense ten-case
+       ``switch`` built with TinyGo 0.45.0 compiles to branches and no
+       ``.rodata``; a table that did reach the object would show in
+       ``llvm-objdump -h`` as a ``.rodata`` section.
    * - A global or function with a section
      - ``internal`` or ``private`` goes, and the name joins the
        ``<symbols>`` of step 6.

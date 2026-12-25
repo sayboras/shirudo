@@ -31,7 +31,8 @@ Tag the file `// SPDX-License-Identifier: GPL-2.0 OR BSD-2-Clause`.
   The library has no CO-RE read: an offset added to `ArgPointer` fits
   one kernel layout only.
   The lsm and fmod_ret result so far is the slot after the last
-  argument.
+  argument. A struct of more than 8 bytes passed by value takes two
+  slots and moves the later ones on.
 - A map is a package variable with `//go:section .maps` and
   `//go:linkname <var> <c_name>`, of a struct with libbpf's
   pointer-to-array fields: `type_ *[bpf.MapTypeHash]int32`,

@@ -71,7 +71,9 @@ comment and its signature describe it:
 The kernel passes a ``tp_btf``, ``fentry``, ``fexit``, ``fmod_ret`` or
 ``lsm`` program an array of 64-bit slots, one for each argument of the
 function or hook. ``fexit`` adds the return value after the last
-argument, ``fmod_ret`` and ``lsm`` the result so far.
+argument, ``fmod_ret`` and ``lsm`` the result so far. A structure of more than 8 bytes passed by value takes two slots, as
+``BPF_PROG2`` in libbpf counts them, and moves every later argument and
+the result one slot on.
 ``bpf.Arg(ctx, n)`` returns slot ``n`` as a ``uint64``, which the
 program narrows to the argument's type, and ``bpf.ArgPointer(ctx, n)`` returns it as an
 ``unsafe.Pointer`` for an argument that points to kernel memory. ``n``
