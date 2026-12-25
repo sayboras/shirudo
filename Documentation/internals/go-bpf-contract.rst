@@ -263,9 +263,10 @@ such a line as it was.
        llc compiles for ``-mcpu=v4`` with either value. A jump table is a
        load from ``.rodata`` at an offset the verifier cannot bound.
        TinyGo runs before the attribute is set, but a dense ten-case
-       ``switch`` built with TinyGo 0.45.0 compiles to branches and no
-       ``.rodata``; a table that did reach the object would show in
-       ``llvm-objdump -h`` as a ``.rodata`` section.
+       ``switch`` built with TinyGo 0.45.0 compiles to branches. Settings
+       and constants live in ``.rodata`` too, so a table that did reach
+       the object shows only in ``llvm-objdump -dr``, as a load from a
+       ``.rodata`` address that no setting or constant symbol names.
    * - A global or function with a section
      - ``internal`` or ``private`` goes, and the name joins the
        ``<symbols>`` of step 6.
