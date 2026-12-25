@@ -33,6 +33,27 @@ enum Ty {
     Double,
     Struct(Vec<Ty>),
     Array(u64, Box<Ty>),
+    /// A struct of scalars that llc returns one to a register: each
+    /// member takes a register's 64 bits, so that the verifier, which
+    /// reads the return type's size, reads every register it is in.
+    Registers(Vec<Ty>),
+}
+
+/// The return type as the verifier must see it. llc returns a struct of
+/// two scalars in two registers whatever their size, so `{ i32, i32 }`
+/// takes 16 bytes and not the 8 of its layout.
+fn in_registers(ty: Ty) -> Ty {
+    match ty {
+        Ty::Struct(elems)
+            if elems.len() == 2
+                && elems
+                    .iter()
+                    .all(|e| matches!(e, Ty::Int(1..=64) | Ty::Ptr | Ty::Float | Ty::Double)) =>
+        {
+            Ty::Registers(elems)
+        }
+        ty => ty,
+    }
 }
 
 /// The tokens of each named struct type, after `%name = type`.
@@ -144,6 +165,7 @@ fn layout(ty: &Ty) -> (u64, u64) {
             let (s, a) = layout(e);
             (s * n, a)
         }
+        Ty::Registers(elems) => (64 * elems.len() as u64, 64),
     }
 }
 
@@ -195,6 +217,21 @@ impl Emitter {
                         "!DIDerivedType(tag: DW_TAG_member, name: \"r{k}\", baseType: {base}, size: {s}, align: {a}, offset: {offset})"
                     )));
                     offset += s;
+                }
+                let elements = self.add(format!("!{{{}}}", members.join(", ")));
+                format!(
+                    "!DICompositeType(tag: DW_TAG_structure_type, size: {size}, align: {align}, elements: {elements})"
+                )
+            }
+            Ty::Registers(elems) => {
+                let mut members = Vec::new();
+                for (k, e) in elems.iter().enumerate() {
+                    let (s, a) = layout(e);
+                    let offset = 64 * k as u64;
+                    let base = self.di(e);
+                    members.push(self.add(format!(
+                        "!DIDerivedType(tag: DW_TAG_member, name: \"r{k}\", baseType: {base}, size: {s}, align: {a}, offset: {offset})"
+                    )));
                 }
                 let elements = self.add(format!("!{{{}}}", members.join(", ")));
                 format!(
@@ -325,7 +362,7 @@ pub fn return_slots(ir: &str) -> Result<String, String> {
             return Err(at(sp, "two functions share one DISubprogram", m.lines[sp]));
         }
         let ret = return_type(t, h.name_index, &named).map_err(|e| at(i, e, line))?;
-        let ret = emit.di(&ret);
+        let ret = emit.di(&in_registers(ret));
         let (k, old) = super::lex::field(sp_tokens, "type")
             .filter(|(_, t)| t.meta_id().is_some())
             .ok_or_else(|| at(sp, "the subprogram has no type", m.lines[sp]))?;

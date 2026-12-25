@@ -86,6 +86,34 @@ fn types_two_results_as_a_struct_with_both_members() {
     );
 }
 
+/// llc returns `{ i32, i32 }` in two registers: the verifier reads both
+/// only when the return type takes 16 bytes, not the 8 of its layout.
+#[test]
+fn types_two_small_results_with_a_register_each() {
+    let small = OPTIMIZED.replace(
+        "define internal fastcc { i64, i64 } @main.divmod",
+        "define internal fastcc { i32, i32 } @main.divmod",
+    );
+    let ir = return_slots(&small).unwrap();
+    let (ret, _) = signature(&ir, "!24");
+    let s = node(&ir, &ret);
+    assert!(
+        s.starts_with("!DICompositeType(tag: DW_TAG_structure_type, size: 128, align: 64"),
+        "{s}"
+    );
+    let members = elements(&ir, &s);
+    assert!(
+        members[0].ends_with("size: 32, align: 32, offset: 0)"),
+        "{}",
+        members[0]
+    );
+    assert!(
+        members[1].ends_with("size: 32, align: 32, offset: 64)"),
+        "{}",
+        members[1]
+    );
+}
+
 #[test]
 fn gives_each_return_type_its_own_subroutine_type() {
     let ir = return_slots(OPTIMIZED).unwrap();

@@ -30,6 +30,14 @@ pub struct ShimSymbols {
     pub ksyms: Vec<String>,
 }
 
+/// The characters the kernel takes in the name of a program or a map.
+fn bpf_object_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')
+}
+
 fn kept(name: &str) -> bool {
     !name.starts_with("llvm.")
 }
@@ -44,9 +52,125 @@ fn drop_token(line: &str, t: &Token) -> Edit {
     }
 }
 
+/// The start code of TinyGo's runtime, `@main` and what it calls, never
+/// runs in a BPF program. A package initializer TinyGo could not run at
+/// build time stays there: refuse a module whose start code calls into
+/// the program's package or the library's helpers.
+fn refuse_unrun_init(m: &Module) -> Result<(), String> {
+    let mut bodies: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut current = None;
+    for (i, line) in m.lines.iter().enumerate() {
+        if line.starts_with("define ") {
+            let h = fn_header(&m.tokens[i]).map_err(|e| at(i, e, line))?;
+            current = Some(h.name.name());
+            bodies.insert(h.name.name(), Vec::new());
+        } else if *line == "}" {
+            current = None;
+        } else if let Some(f) = current {
+            bodies.entry(f).or_default().push(i);
+        }
+    }
+    let mut seen = HashSet::from(["main"]);
+    let mut queue = vec!["main"];
+    while let Some(f) = queue.pop() {
+        for &i in bodies.get(f).into_iter().flatten() {
+            for t in m.tokens[i].iter().filter(|t| t.kind == Kind::Global) {
+                let name = t.name();
+                if name.starts_with("main.") || name.starts_with("__shirudo_go_") {
+                    return Err(at(
+                        i,
+                        "a package initializer that TinyGo could not run at build time is left in the start code, which a BPF program never runs; compute the value in the program instead",
+                        m.lines[i],
+                    ));
+                }
+                if bodies.contains_key(name) && seen.insert(name) {
+                    queue.push(name);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The tokens of the operand `n` (from 0) of an instruction: the
+/// tokens between its commas at depth 0, from `from` on.
+fn operand<'t, 'a>(t: &'t [Token<'a>], from: usize, n: usize) -> &'t [Token<'a>] {
+    let (mut depth, mut index, mut start) = (0i32, 0, from);
+    for (k, tok) in t.iter().enumerate().skip(from) {
+        if ["(", "[", "{", "<"].iter().any(|c| tok.is(Kind::Punct, c)) {
+            depth += 1;
+        } else if [")", "]", "}", ">"].iter().any(|c| tok.is(Kind::Punct, c)) {
+            depth -= 1;
+        } else if depth == 0 && tok.punct(',') {
+            if index == n {
+                return &t[start..k];
+            }
+            index += 1;
+            start = k + 1;
+        }
+    }
+    if index == n { &t[start..] } else { &[] }
+}
+
+/// The pointer an instruction writes through, when it writes memory:
+/// a store, an atomic, or the destination of llvm.memset, memcpy or
+/// memmove.
+fn written_pointer<'t, 'a>(t: &'t [Token<'a>]) -> &'t [Token<'a>] {
+    let op = if t.len() > 2 && t[0].kind == Kind::Local && t[1].punct('=') {
+        2
+    } else {
+        0
+    };
+    match t.get(op) {
+        Some(w) if w.is(Kind::Word, "store") => operand(t, op + 1, 1),
+        Some(w) if w.is(Kind::Word, "atomicrmw") || w.is(Kind::Word, "cmpxchg") => {
+            operand(t, op + 1, 0)
+        }
+        _ => {
+            let callee = t.iter().position(|t| {
+                t.kind == Kind::Global
+                    && ["llvm.memset.", "llvm.memcpy.", "llvm.memmove."]
+                        .iter()
+                        .any(|p| t.name().starts_with(p))
+            });
+            match callee {
+                Some(c) if t.get(c + 1).is_some_and(|t| t.punct('(')) => operand(&t[c + 2..], 0, 0),
+                _ => &[],
+            }
+        }
+    }
+}
+
+/// A `.rodata` setting is a constant the loader fills in before the
+/// program runs: refuse a write to one, which opt would drop from a
+/// constant global and the verifier refuses when it stays.
+fn refuse_rodata_writes(m: &Module, settings: &HashSet<&str>) -> Result<(), String> {
+    for (i, line) in m.lines.iter().enumerate() {
+        if !line.starts_with("  ") {
+            continue;
+        }
+        let written = written_pointer(&m.tokens[i]);
+        if let Some(g) = written
+            .iter()
+            .find(|t| t.kind == Kind::Global && settings.contains(t.name()))
+        {
+            return Err(at(
+                i,
+                format!(
+                    "the program writes the .rodata setting {}, which the loader fills in and the program may only read",
+                    g.name()
+                ),
+                line,
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Run the first pass on TinyGo's text IR.
 pub fn prepare(ir: &str) -> Result<Prepared, String> {
     let m = Module::parse(ir)?;
+    refuse_unrun_init(&m)?;
     let mut edits: Vec<Vec<Edit>> = m.lines.iter().map(|_| Vec::new()).collect();
     retarget(&m, &mut edits)?;
 
@@ -88,6 +212,21 @@ pub fn prepare(ir: &str) -> Result<Prepared, String> {
             }
         }
     }
+    for (i, name, _, _) in &sectioned {
+        if !bpf_object_name(name.name()) {
+            return Err(at(
+                *i,
+                "the name of a program, map or setting may hold only ASCII letters, digits, '_' and '.', as the kernel's object names do",
+                m.lines[*i],
+            ));
+        }
+    }
+    let settings: HashSet<&str> = sectioned
+        .iter()
+        .filter(|(_, _, _, section)| *section == ".rodata")
+        .map(|(_, name, _, _)| name.name())
+        .collect();
+    refuse_rodata_writes(&m, &settings)?;
     attributes(&m, &fn_groups, &define_groups, &mut edits)?;
     let renames = renames(&defined, &names)?;
     for (i, t) in m.tokens.iter().enumerate() {

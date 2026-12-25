@@ -210,6 +210,65 @@ fn refuses_a_map_that_is_not_a_struct() {
 }
 
 #[test]
+fn refuses_an_initializer_left_in_the_start_code() {
+    let start = "define void @main() local_unnamed_addr #2 {\nentry:\n  tail call fastcc void @runtime.run()\n  ret void\n}\n\ndefine internal fastcc void @runtime.run() unnamed_addr #2 {\nentry:\n  %0 = tail call ptr @__shirudo_go_map_lookup_elem(ptr null, ptr null)\n  ret void\n}\n";
+    let e = match prepare(&format!("{TINYGO}\n{start}")) {
+        Ok(_) => panic!("no error with an initializer in the start code"),
+        Err(e) => e,
+    };
+    assert!(e.contains("could not run at build time"), "{e}");
+    assert!(e.contains("@__shirudo_go_map_lookup_elem"), "{e}");
+}
+
+#[test]
+fn takes_start_code_that_calls_neither_the_program_nor_the_library() {
+    let start = "define void @main() local_unnamed_addr #2 {\nentry:\n  tail call fastcc void @runtime.printstring(ptr null, i64 3)\n  ret void\n}\n";
+    prepare(&format!("{TINYGO}\n{start}")).unwrap();
+}
+
+/// The fixture with a function of `body` added, and the error of the
+/// first pass on it.
+fn error_with_function(body: &str) -> String {
+    let f = format!(
+        "define internal void @writer(ptr %p) unnamed_addr #2 {{\nentry:\n  {body}\n  ret void\n}}\n"
+    );
+    match prepare(&format!("{TINYGO}\n{f}")) {
+        Ok(_) => panic!("no error with {body}"),
+        Err(e) => e,
+    }
+}
+
+#[test]
+fn refuses_a_write_to_a_rodata_setting() {
+    for body in [
+        "store i32 7, ptr @deny_open, align 4",
+        "store volatile i32 7, ptr @deny_open, align 4",
+        "store i8 1, ptr getelementptr inbounds (i8, ptr @deny_open, i64 1), align 1",
+        "%0 = atomicrmw add ptr @deny_open, i32 1 seq_cst, align 4",
+        "%0 = cmpxchg ptr @deny_open, i32 0, i32 1 seq_cst seq_cst, align 4",
+        "call void @llvm.memset.p0.i64(ptr @deny_open, i8 0, i64 4, i1 false)",
+    ] {
+        let e = error_with_function(body);
+        assert!(
+            e.contains("writes the .rodata setting deny_open"),
+            "{body}: {e}"
+        );
+    }
+}
+
+#[test]
+fn takes_a_store_of_a_rodata_value_elsewhere() {
+    let f = "define internal void @reader(ptr %p) unnamed_addr #2 {\nentry:\n  %0 = load i32, ptr @deny_open, align 4\n  store i32 %0, ptr %p, align 4\n  call void @llvm.memcpy.p0.p0.i64(ptr %p, ptr @deny_open, i64 4, i1 false)\n  ret void\n}\n";
+    prepare(&format!("{TINYGO}\n{f}")).unwrap();
+}
+
+#[test]
+fn refuses_a_sectioned_name_outside_ascii() {
+    let e = error_after("@count_exec(", r#"@"pr\C3\B6gram"("#);
+    assert!(e.contains("may hold only ASCII letters, digits"), "{e}");
+}
+
+#[test]
 fn refuses_a_rename_that_collides() {
     let ir = TINYGO.replace(
         "@_sbss = external global",
