@@ -44,9 +44,10 @@ func NewArena(m unsafe.Pointer, addr, size uintptr) Arena {
 }
 
 // at returns the address of the n bytes at off, or 0 when they are not
-// all in the range or not aligned to n.
+// all in the range or not aligned to n. A range at address 0 has no
+// bytes: it is what NewArena makes of a failed ArenaAllocPages.
 func (a Arena) at(off, n uintptr) uintptr {
-	if off >= a.size || a.size-off < n || (a.addr+off)&(n-1) != 0 {
+	if a.addr == 0 || off >= a.size || a.size-off < n || (a.addr+off)&(n-1) != 0 {
 		return 0
 	}
 	return a.addr + off
