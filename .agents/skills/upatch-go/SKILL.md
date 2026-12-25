@@ -42,8 +42,9 @@ Tag the file `// SPDX-License-Identifier: GPL-2.0 OR BSD-2-Clause`.
 - A setting is a `.rodata` package variable with a linkname, read with
   `runtime/volatile`; a plain read folds into the code and ignores a
   value written into the object. `bpm build` takes no `.bpf.go` source
-  yet: to set one from a Beefile, name the `<name>.bpf.o` that
-  `shirudo build --experimental-go --emit-artifacts` keeps as the
+  yet: to set one from a Beefile, name the object that
+  `shirudo build --experimental-go --emit-artifacts` keeps, the output
+  path with `.o` for `.upatch` (`<name>.bpf.o` without `-o`), as the
   `[[upatches]]` source and add a `[[upatches.rodata]]` entry.
 - Use `bpf.FetchAdd*`, `bpf.LoadAcquire*` and `bpf.StoreRelease*`, not
   `sync/atomic`, whose loads and stores llc refuses and whose `Add`
