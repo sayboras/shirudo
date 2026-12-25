@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0 OR BSD-2-Clause
 // Copyright (c) 2026 Authors of shirudo
 
-// An lsm/file_open program that refuses with EPERM every open by the
-// user the .rodata setting deny_uid names, when the setting deny_open is
-// not 0, and otherwise passes on what an earlier LSM program decided.
-// Both settings are 0 in the object, which refuses nothing.
+// An lsm/file_open program that refuses with EPERM the opens by the user
+// the .rodata setting deny_uid names, when the setting deny_open is not
+// 0, and otherwise passes on what an earlier LSM program decided. An
+// O_PATH open never reaches file_open, so that user still gets a
+// descriptor that reads and writes no data. Both settings are 0 in the
+// object, which refuses nothing.
 package main
 
 import (
