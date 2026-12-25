@@ -38,8 +38,10 @@ Source file
 - It declares no license.
 
 This program, :src:`testing/fixtures/go/file-open-deny.bpf.go`, refuses
-every ``open()`` by the user its setting ``deny_uid`` names, when its
-setting ``deny_open`` is not 0:
+the opens by the user its setting ``deny_uid`` names that reach the
+``file_open`` hook, when its setting ``deny_open`` is not 0. An
+``O_PATH`` open does not reach that hook, so that user still gets a
+descriptor that names the file but reads and writes none of its data:
 
 .. literalinclude:: ../../../testing/fixtures/go/file-open-deny.bpf.go
    :language: go
