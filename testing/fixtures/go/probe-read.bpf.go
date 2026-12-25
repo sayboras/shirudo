@@ -51,11 +51,15 @@ type mountMap struct {
 //go:linkname mounts last_mount
 var mounts mountMap
 
-// The number of updates of last_mount, published after each. Runs on two
-// CPUs at once can count one.
+// The number of updates of last_mount, counted after each.
 //
 //go:linkname mountGen mount_gen
 var mountGen uint32
+
+// 1 once a mount has stored its name, published after the store.
+//
+//go:linkname mountSeen mount_seen
+var mountSeen uint32
 
 // long do_sys_openat2(int dfd, const char __user *filename,
 // struct open_how *how)
@@ -81,8 +85,9 @@ func seeOpen(ctx unsafe.Pointer) int32 {
 //
 // The update copies without a lock, so mounts on two CPUs at once can
 // leave a name that mixes the bytes of both. mount_gen counts the
-// updates; a reader that sees it unchanged around its read of the name
-// saw no update finish in between.
+// updates once each has stored its name; a reader that sees it unchanged
+// around its read of the name saw no update counted in between, though
+// one still copying can have mixed its bytes in.
 //
 //go:section lsm/sb_mount
 //export see_mount
@@ -95,7 +100,10 @@ func seeMount(ctx unsafe.Pointer) int32 {
 		dev = [64]byte{}
 	}
 	bpf.MapUpdateElem(unsafe.Pointer(&mounts), unsafe.Pointer(&key), unsafe.Pointer(&dev), bpf.Any)
-	bpf.StoreReleaseUint32(&mountGen, bpf.LoadAcquireUint32(&mountGen)+1)
+	bpf.FetchAddUint32(&mountGen, 1)
+	if bpf.LoadAcquireUint32(&mountSeen) == 0 {
+		bpf.StoreReleaseUint32(&mountSeen, 1)
+	}
 	return int32(bpf.Arg(ctx, 5))
 }
 
