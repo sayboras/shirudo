@@ -40,10 +40,13 @@ int build_compile_go(const char *source, const char *output,
  * on to its driver, and ignores SIGPIPE, from build_hold_go_signals()
  * until build_release_go_signals(), which the caller calls once it has
  * removed its temporary files: it puts the dispositions back and dies of
- * a signal that came meanwhile. A signal that comes during the packaging
- * has the caller remove the upatch it wrote.
+ * a signal that came meanwhile. build_block_go_signals() blocks them
+ * from the cleanup on, so that the caller's last look at
+ * build_go_signal_caught(), which has it remove the upatch it wrote,
+ * misses none.
  */
 void build_hold_go_signals(void);
+void build_block_go_signals(void);
 void build_release_go_signals(void);
 /* Whether a held signal came: the caller stops and cleans up. */
 bool build_go_signal_caught(void);

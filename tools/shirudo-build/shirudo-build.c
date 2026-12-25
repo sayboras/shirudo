@@ -627,16 +627,18 @@ static int build_upatch_main(int argc, const char **args,
 					 NULL, 0, is_config ? &config : NULL,
 					 usrc, pkey, cert);
 	}
+
+out:
+	if (go_source)
+		build_block_go_signals();
+	if (temp_bpf_o) {
+		unlink(temp_bpf_o);
+		xstrfree(temp_bpf_o);
+	}
 	/* A signal during the packaging leaves no upatch. */
 	if (go_source && !ret && build_go_signal_caught()) {
 		unlink(output);
 		ret = -EINTR;
-	}
-
-out:
-	if (temp_bpf_o) {
-		unlink(temp_bpf_o);
-		xstrfree(temp_bpf_o);
 	}
 	if (go_source)
 		build_release_go_signals();

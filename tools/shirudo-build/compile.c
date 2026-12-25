@@ -1038,11 +1038,26 @@ bool build_go_signal_caught(void)
 	return go_caught_signal;
 }
 
+static sigset_t go_release_mask;
+
+void build_block_go_signals(void)
+{
+	sigset_t block;
+	size_t i;
+
+	sigemptyset(&block);
+	for (i = 0; i < ARRAY_SIZE(go_forwarded_signals); i++)
+		sigaddset(&block, go_forwarded_signals[i]);
+	sigprocmask(SIG_BLOCK, &block, &go_release_mask);
+}
+
+/* A signal raised while blocked is delivered once the mask is back. */
 void build_release_go_signals(void)
 {
 	restore_go_signals();
 	if (go_caught_signal)
 		raise(go_caught_signal);
+	sigprocmask(SIG_SETMASK, &go_release_mask, NULL);
 }
 
 int build_check_go(void)

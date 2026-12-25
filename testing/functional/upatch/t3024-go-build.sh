@@ -245,14 +245,14 @@ build_case 'a killed driver leaves no upatch, no work directory and no TinyGo' '
 build_case 'a helper sent SIGTERM leaves no upatch, no work directory and no TinyGo' '
 	"$S" build --experimental-go --keys-dir "$work/keys" \
 		--vmlinux ../vendor/linux/vmlinux.h "$work/slow.bpf.go" \
-		>"$work/error" 2>&1 &
+		>"$work/term-error" 2>&1 &
 	helper=$! &&
 	echo "$helper" >"$work/helper.pid" &&
 	n=0 &&
-	until [ -e "$work/error" ] && grep -q "^tinygo-stub: work directory" "$work/error"; do
+	until [ -e "$work/term-error" ] && grep -q "^tinygo-stub: work directory" "$work/term-error"; do
 		n=$((n + 1)) && [ "$n" -lt 300 ] && sleep 0.1 || break
 	done &&
-	dir=$(sed -n "s/^tinygo-stub: work directory //p" "$work/error") &&
+	dir=$(sed -n "s/^tinygo-stub: work directory //p" "$work/term-error") &&
 	[ -n "$dir" ] &&
 	kill -TERM "$helper" &&
 	{ wait "$helper"; status=$?; } &&
