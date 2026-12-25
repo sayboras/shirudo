@@ -18,9 +18,12 @@ not see. `memory-consistency/blitmus.rst` shows how to test ordering
 between CPUs. Read the sections for the hazards the code meets; this
 skill is the order to work in.
 
-The same rules apply to Rust hooks and their C shims. Coccinelle
-checks the C sources, including shims. Review the Rust accesses to
-shared state for the same hazards.
+The same rules apply to Rust and Go hooks and their C shims.
+Coccinelle checks the C sources, including shims, and reads no Rust or
+Go: review those accesses to shared state by hand for the same hazards.
+A Go hook makes the fixes below with the atomics of `bpf/go`
+(`FetchAddUint64`, `LoadAcquireUint64`, `StoreReleaseUint64` and the
+`Arena` methods), never with `sync/atomic`, which the Go build refuses.
 
 ## 1. Map the shared state
 

@@ -337,8 +337,12 @@ has no grace period in BPF: a program that loaded the active pointer
 just before the switch still writes into the half being drained. The
 reader must expect those late writes. The arena table template counts
 the entries it finds in the spare half at the next switch as lost and
-clears it, so a late write costs a record, not the table. No rule finds
-this; design for it.
+clears it, so a late write costs a record, not the table. A program
+delayed across a whole drain, which preemptible RCU allows, can still
+write into the half after it was cleared: its stale entry shows again
+when a later program takes the same slot and has not written it yet,
+and that program's loss is not counted. No rule finds this; design for
+it.
 
 Reading user memory twice
 -------------------------

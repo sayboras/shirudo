@@ -82,7 +82,9 @@ kin for 128-bit arithmetic. Then:
 - A package variable needs an initializer TinyGo can run at build time:
   the build refuses one that is left in the start code, such as a helper
   call, which a BPF program never runs.
-- Only read a setting: the build refuses a write to one.
+- Only read a setting. The build refuses a store or an atomic whose
+  address is the setting, not a write through a derived pointer or a
+  library call.
 - Name programs, maps and settings with ASCII letters, digits, `_` and
   `.` only; the build refuses any other character.
 

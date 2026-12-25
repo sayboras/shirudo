@@ -144,7 +144,10 @@ A setting is a package variable in section ``.rodata`` with a plain
 name, as ``deny_open`` above. Read it through ``runtime/volatile``:
 ``volatile.LoadUint32(&denyOpen)``. The compiler replaces a plain read
 by the value the source gives, and the program then never reads a value
-written into the object. The build refuses a write to a setting, and a
+written into the object. The build refuses a store or an atomic whose
+address is the setting itself, but not a write through a pointer
+derived from it or through a library call such as
+``bpf.StoreReleaseUint32(&denyOpen, 1)``: do not write a setting. A
 setting the program never reads is not in the object.
 
 ``bpm build`` takes no ``.bpf.go`` source in a Beefile yet. To set a
@@ -155,8 +158,9 @@ name it as the source. ``shirudo build --experimental-go
 ``[[upatches]]`` table with ``source = "file-open-deny.bpf.o"`` then
 takes ``[[upatches.rodata]]`` entries with ``symbol = "deny_open"`` and
 ``symbol = "deny_uid"``, as
-:doc:`/reference/formats/beefile` describes, and ``bpm build`` writes
-the generated value into the object before it signs it.
+:doc:`/reference/formats/beefile` describes. ``bpm build`` signs the
+upatch from the object, then writes the generated value into the
+upatch's ``.rodata`` and signs it again; the object stays as it was.
 
 Library
 -------
@@ -257,8 +261,17 @@ write into that table, so the serializer counts each index taken there
 that it did not render as a lost record, as "Switching buffers" in
 :doc:`/upatches/write/memory-consistency/hazards` says. A hook publishes
 each record by storing its timestamp last with ``StoreReleaseUint64``,
-and the serializer reads the timestamp with ``LoadAcquireUint64`` and
-shows a record without one as zeros.
+and the serializer reads the timestamp with ``LoadAcquireUint64``. A
+drain leaves out a record without one and counts it as lost; a peek
+leaves it out alone.
+
+The count has a limit. On a kernel with preemptible RCU, a hook
+preempted across a whole drain can still publish into the emptied
+table. A later hook that takes the same index and has not yet cleared
+the timestamp when the next drain runs then shows the stale record in
+place of its own, whose loss goes uncounted. Delayed across two drains,
+the first hook writes over a record a later one published, and a drain
+can render a mix of the two.
 
 A serializer writes into the ``shirudo_ser`` map, whose values are
 ``bpf.SerialChunk``: the layout of ``struct serial_chunk`` in
@@ -293,7 +306,7 @@ These stop the build:
 - A package variable whose initializer TinyGo cannot run at build time,
   such as one that calls a helper. A BPF program runs no initializer:
   compute the value in the program.
-- A write to a setting.
+- A store or an atomic whose address is a setting.
 - A program, map or setting whose name holds a character other than an
   ASCII letter, a digit, ``_`` and ``.``.
 

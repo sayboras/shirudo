@@ -43,11 +43,16 @@ it is built and never searches ``PATH`` for them.
        work directory is empty again. The driver writes it to a new file
        in the directory of ``<output.o>`` and renames that file to
        ``<output.o>``, so a symlink at ``<output.o>`` is replaced, not
-       followed, and ``<output.o>`` never holds part of an object.
+       followed, and ``<output.o>`` never holds part of an object. A
+       driver killed before the rename leaves that file; the helper
+       therefore names an ``<output.o>`` in the work directory and moves
+       the object into place itself.
    * - ``<work-dir>``
      - An empty directory the caller created. The driver writes every
        intermediate file there and removes all of them before it exits,
-       on success and on failure; the caller removes the directory.
+       on success and on failure, but not when a signal kills it: the
+       driver has no signal handler. The caller removes the directory
+       with what it holds.
    * - ``<bpf-go-dir>``
      - The Go library, ``bpf/go`` in a checkout and
        ``/usr/share/shirudo/bpf/go`` in the operator package. The driver
@@ -186,7 +191,7 @@ the panic path pulls in runtime code that llc cannot compile for BPF.
 ``opt`` and llc. Both levels build the fixtures of
 :src:`testing/fixtures/go/`, and the 7.4 kernel loads the objects of
 both. With ``2``, ``exec-count``, ``arena-records`` and ``probe-read``
-compile to 62, 313 and 78 instructions, with ``z`` to 63, 281 and 78.
+compile to 67, 316 and 75 instructions, with ``z`` to 68, 322 and 75.
 
 The driver clears the environment of every tool it runs. clang,
 ``llvm-link``, ``opt`` and llc run with an empty one, so that no variable
@@ -339,8 +344,8 @@ highest. The shim's functions keep the types clang gave them.
 The pass fails the build, with the line where it can name one, when it
 cannot tell which functions are TinyGo's:
 
-- a compile unit whose producer starts neither with ``TinyGo`` nor with
-  ``clang version``;
+- a compile unit whose producer neither starts with ``TinyGo`` nor
+  contains ``clang version``, as ``Debian clang version`` does;
 - a module without a compile unit of TinyGo;
 - a definition without a ``!dbg`` subprogram, or whose subprogram's
   unit is not a compile unit;
