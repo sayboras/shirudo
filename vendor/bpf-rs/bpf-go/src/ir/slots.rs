@@ -33,9 +33,9 @@ enum Ty {
     Double,
     Struct(Vec<Ty>),
     Array(u64, Box<Ty>),
-    /// A struct of scalars that llc returns one to a register: each
-    /// member takes a register's 64 bits, so that the verifier, which
-    /// reads the return type's size, reads every register it is in.
+    /// A struct of scalars that llc returns one per register. Each
+    /// member takes 64 bits, so that the verifier, which sizes the
+    /// return by its type, reads every register.
     Registers(Vec<Ty>),
 }
 
