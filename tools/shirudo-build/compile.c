@@ -855,7 +855,7 @@ static int run_go_driver_process(const char *const *argv)
 		ret = -errno;
 		pr_err("fork: %s", strerror(-ret));
 	} else {
-		/* The child sets it too; whichever runs first wins the race. */
+		/* The child sets it too: the group exists whichever runs first. */
 		setpgid(pid, pid);
 		go_driver_group = pid;
 		ret = wait_compiler(pid, BPF_GO_BUILD_PATH);
