@@ -191,7 +191,7 @@ the panic path pulls in runtime code that llc cannot compile for BPF.
 ``opt`` and llc. Both levels build the fixtures of
 :src:`testing/fixtures/go/`, and the 7.4 kernel loads the objects of
 both. With ``2``, ``exec-count``, ``arena-records`` and ``probe-read``
-compile to 67, 316 and 75 instructions, with ``z`` to 68, 322 and 75.
+compile to 67, 317 and 87 instructions, with ``z`` to 68, 322 and 87.
 
 The driver clears the environment of every tool it runs. clang,
 ``llvm-link``, ``opt`` and llc run with an empty one, so that no variable
@@ -297,7 +297,9 @@ an object other than the program its source describes:
        of the library
      - TinyGo runs a package initializer at build time and leaves in the
        runtime's start code what it could not run, such as a helper call.
-       A BPF program never runs that code, and ``opt`` drops it.
+       A BPF program never runs that code, and ``opt`` drops it. Start
+       code that refers only to symbols renamed with ``//go:linkname`` is
+       not caught.
    * - A store, an ``atomicrmw`` or a ``cmpxchg`` through a ``.rodata``
        global, or an ``llvm.memset``, ``llvm.memcpy`` or ``llvm.memmove``
        into one

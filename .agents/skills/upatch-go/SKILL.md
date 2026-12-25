@@ -28,6 +28,8 @@ Tag the file `// SPDX-License-Identifier: GPL-2.0 OR BSD-2-Clause`.
   `shirudo_serialize__<map>`, `shirudo_test__<id>`.
 - Read the arguments of tp_btf, fentry, fexit, fmod_ret and lsm programs
   with `bpf.Arg(ctx, n)` and `bpf.ArgPointer(ctx, n)`, `n` a constant.
+  The library has no CO-RE read: an offset added to `ArgPointer` fits
+  one kernel layout only.
   The lsm and fmod_ret result so far is the slot after the last
   argument.
 - A map is a package variable with `//go:section .maps` and
@@ -79,9 +81,11 @@ kin for 128-bit arithmetic. Then:
   loads on the 7.4 kernel.
 - `bpf_loop` has no wrapper: TinyGo refuses an `//export` function as a
   func value ("cannot use an exported function as value").
-- A package variable needs an initializer TinyGo can run at build time:
-  the build refuses one that is left in the start code, such as a helper
-  call, which a BPF program never runs.
+- A package variable needs an initializer TinyGo can run at build time.
+  The build refuses one left in the start code, which a BPF program
+  never runs, when that code refers to package `main` or a library
+  helper; one that touches only a `//go:linkname` variable passes and
+  leaves it zero.
 - Only read a setting. The build refuses a store or an atomic whose
   address is the setting, not a write through a derived pointer or a
   library call.

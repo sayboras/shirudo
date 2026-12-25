@@ -76,7 +76,10 @@ argument, ``fmod_ret`` and ``lsm`` the result so far.
 program narrows to the argument's type, and ``bpf.ArgPointer(ctx, n)`` returns it as an
 ``unsafe.Pointer`` for an argument that points to kernel memory. ``n``
 is a constant, because the verifier refuses a context read at an offset
-it does not know. A serializer converts its context to
+it does not know. The library has no CO-RE read: a field read at
+``ArgPointer`` plus an offset fits the kernel build whose layout gave
+that offset, and can read another field on a target with another
+layout. A serializer converts its context to
 ``*bpf.SerializeCtx``.
 
 Maps
@@ -265,13 +268,14 @@ and the serializer reads the timestamp with ``LoadAcquireUint64``. A
 drain leaves out a record without one and counts it as lost; a peek
 leaves it out alone.
 
-The count has a limit. On a kernel with preemptible RCU, a hook
-preempted across a whole drain can still publish into the emptied
-table. A later hook that takes the same index and has not yet cleared
-the timestamp when the next drain runs then shows the stale record in
-place of its own, whose loss goes uncounted. Delayed across two drains,
-the first hook writes over a record a later one published, and a drain
-can render a mix of the two.
+The count has a limit. A hook that took its index before a drain and
+publishes after it leaves a record in the emptied table, so the next
+switch clears every record of that table, not only those its count
+names. A hook delayed across two drains still writes over a record a
+later hook published at its index, and a drain can render a mix of the
+two. The drain waits for no running hook, so an interrupt or a
+descheduled vCPU can make that delay on any kernel; preemptible RCU
+makes it longer and more likely.
 
 A serializer writes into the ``shirudo_ser`` map, whose values are
 ``bpf.SerialChunk``: the layout of ``struct serial_chunk`` in
@@ -304,7 +308,10 @@ These stop the build:
   floating point.
 - ``sync/atomic`` loads and stores.
 - A package variable whose initializer TinyGo cannot run at build time,
-  such as one that calls a helper. A BPF program runs no initializer:
+  such as one that calls a helper, when the start code it leaves refers
+  to a symbol of package ``main`` or to a library helper. Start code that
+  touches only a variable renamed with ``//go:linkname`` is not caught,
+  and the variable stays zero. A BPF program runs no initializer:
   compute the value in the program.
 - A store or an atomic whose address is a setting.
 - A program, map or setting whose name holds a character other than an
@@ -314,8 +321,10 @@ For a heap allocation, a kept check and 128-bit arithmetic, the message
 names the function and the cause. For an initializer, a write to a
 setting and a name, it names the line of TinyGo's IR; ``append``, Go maps and string
 concatenation show up as heap allocations. Goroutines, channels,
-``defer``, floating point and ``sync/atomic`` stop TinyGo or llc with
-their own messages.
+``defer``, floating point and the loads and stores of ``sync/atomic``
+stop TinyGo or llc with their own messages. Nothing stops
+``sync/atomic``'s ``Add``, which returns the new value, not the old one
+``bpf.FetchAddUint64`` returns.
 
 Related
 -------

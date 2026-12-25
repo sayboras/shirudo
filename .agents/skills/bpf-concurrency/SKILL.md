@@ -22,8 +22,12 @@ The same rules apply to Rust and Go hooks and their C shims.
 Coccinelle checks the C sources, including shims, and reads no Rust or
 Go: review those accesses to shared state by hand for the same hazards.
 A Go hook makes the fixes below with the atomics of `bpf/go`
-(`FetchAddUint64`, `LoadAcquireUint64`, `StoreReleaseUint64` and the
-`Arena` methods), never with `sync/atomic`, which the Go build refuses.
+(`FetchAdd*`, `LoadAcquire*`, `StoreRelease*` and the `Arena` methods),
+never with `sync/atomic`: llc refuses its loads and stores, and its
+`Add` returns the new value. The library has no compare-and-swap, no
+exchange outside an arena (`Arena.SwapUint64`) and no task storage; a
+fix that needs one keeps the state on the stack, in an arena, or adds
+the function to the C shim of `bpf/go`.
 
 ## 1. Map the shared state
 
