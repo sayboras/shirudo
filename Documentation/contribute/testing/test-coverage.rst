@@ -324,17 +324,19 @@ unit tests offline with the pinned Rust toolchain.
        prebuilt-only packages.
    * - ``t3024-go-build``
      - A ``.bpf.go`` input without ``--experimental-go``, the option with
-       another input, a plain ``.go`` input and the C and Rust options are
-       refused. With a helper built for the TinyGo stub of
+       another input, a plain ``.go`` input and the C, Rust and config
+       options are refused. With a helper built for the TinyGo stub of
        :src:`testing/fixtures/tinygo-stub/` and the cargo-built
        ``bpf-go-build``, the stub's IR goes through the driver into a
        signed upatch, beside the input or under ``-o``, ``--name`` and
        ``--emit-artifacts``, and two builds of one source give the same
        object. A TinyGo of another version, one whose version only
        starts with the pinned one, one with a newer LLVM than ``llc`` and
-       a TinyGo that fails are refused. No build leaves a
+       a TinyGo that fails are refused, and ``tinygo version`` runs
+       without the caller's environment. No build leaves its
        ``/tmp/shirudo-go-*`` work directory, not even one whose driver a
-       signal kills. Without that helper these cases skip.
+       signal kills, and that build leaves no TinyGo running. Without
+       that helper these cases skip.
    * - ``t3101-target-fixtures``
      - Prebuilt fixtures load and unload, foreign and own-keyring
        fixtures are refused, a map fixture exports.

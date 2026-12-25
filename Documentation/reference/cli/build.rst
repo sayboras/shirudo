@@ -133,7 +133,9 @@ Building a upatch
    same place: ``bpf/go/`` of the shirudo checkout that holds the input
    or the current directory, else the installed
    ``/usr/share/shirudo/bpf/go`` (``go.mod``, the ``*.go`` files and
-   ``shim/shim.c``). It runs ``/usr/bin/tinygo version`` and refuses a
+   ``shim/shim.c``). It runs ``/usr/bin/tinygo version``, with the
+   directory of ``/usr/bin/go`` alone on ``PATH`` and none of the
+   caller's environment, and refuses a
    TinyGo other than 0.45.0, the version :src:`Makefile.version` pins,
    and a TinyGo whose LLVM major version is newer than ``llc``'s. It
    then runs ``bpf-go-build`` from the helper's libexec directory with
@@ -146,7 +148,11 @@ Building a upatch
    built (``SHIRUDO_TINYGO_PATH``, ``SHIRUDO_GO_PATH``,
    ``SHIRUDO_BPF_GO_BUILD_PATH``), and ``PATH`` is not searched. The
    driver removes what it writes in the work directory, and the helper
-   removes the directory.
+   removes the directory. The driver leads a process group of its own:
+   the helper passes a hangup, interrupt, quit or termination signal on
+   to the group and dies of that signal once the directory is gone, and
+   when the driver ends, killed or not, the helper kills what is left
+   of the group and waits for it before it removes the directory.
 #. A ``.bpf.o`` or ``.o`` input is packaged as it is. A ``.jar`` input is
    a Java agent, see `Building a Java upatch`_. Any other input is
    refused.
@@ -368,7 +374,7 @@ Options
      - none
      - Build a config upatch for the base upatch ``<upatch-name>``. Takes
        ``--config-map`` and ``--config-key`` with it, and a BPF input
-       without ``--bpf``.
+       other than ``.bpf.go`` without ``--bpf``.
    * - ``--config-map``
      - ``<map>``, at most 15 characters
      - none
@@ -439,7 +445,8 @@ Exit status
        and ``--extra-cflags`` cannot be used with Rust input. A
        ``.bpf.go`` input requires ``--experimental-go``,
        ``--experimental-go`` requires a ``.bpf.go`` input, and
-       ``--extra-cflags`` cannot be used with Go input.
+       ``--extra-cflags`` and ``--config-base`` cannot be used with Go
+       input.
    * - 127
      - ``shirudo`` cannot execute the helper.
 

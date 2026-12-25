@@ -10,9 +10,11 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <libgen.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -66,7 +68,35 @@ static int wait_compiler(pid_t pid, const char *path)
 	return -EIO;
 }
 
-static int run_compiler(const char *path, const char *const *argv, char **output)
+/*
+ * Start path with argv, and with envp when it is not NULL, else this
+ * process's environment. A tool started with own_group leads a process
+ * group of its own, which every process it starts joins.
+ */
+static pid_t spawn_tool(const char *path, const char *const *argv,
+			const char *const *envp, bool own_group, int out_fd)
+{
+	pid_t pid = fork();
+
+	if (pid)
+		return pid;
+	if (own_group && setpgid(0, 0))
+		goto fail;
+	/* The tool inherits the pipe as its standard output. */
+	if (out_fd >= 0 && (dup3(out_fd, STDOUT_FILENO, O_CLOEXEC) < 0 ||
+			    fcntl(STDOUT_FILENO, F_SETFD, 0)))
+		goto fail;
+	if (envp)
+		execve(path, (char *const *)argv, (char *const *)envp);
+	else
+		execv(path, (char *const *)argv);
+fail:
+	fprintf(stderr, "exec %s: %s\n", path, strerror(errno));
+	_exit(127);
+}
+
+static int run_tool(const char *path, const char *const *argv,
+		    const char *const *envp, char **output)
 {
 	int pipefd[2] = { -1, -1 };
 	int ret = 0, status;
@@ -75,16 +105,7 @@ static int run_compiler(const char *path, const char *const *argv, char **output
 
 	if (output && pipe2(pipefd, O_CLOEXEC))
 		return -errno;
-	pid = fork();
-	if (!pid) {
-		/* The compiler inherits the pipe as its standard output. */
-		if (!output ||
-		    (dup3(pipefd[1], STDOUT_FILENO, O_CLOEXEC) >= 0 &&
-		     !fcntl(STDOUT_FILENO, F_SETFD, 0)))
-			execv(path, (char *const *)argv);
-		fprintf(stderr, "exec %s: %s\n", path, strerror(errno));
-		_exit(127);
-	}
+	pid = spawn_tool(path, argv, envp, false, pipefd[1]);
 	if (pid < 0) {
 		int err = errno ?: EIO;
 
@@ -107,6 +128,11 @@ static int run_compiler(const char *path, const char *const *argv, char **output
 	}
 	status = wait_compiler(pid, path);
 	return ret ? ret : status;
+}
+
+static int run_compiler(const char *path, const char *const *argv, char **output)
+{
+	return run_tool(path, argv, NULL, output);
 }
 
 static int push(const char **argv, int *n, const char *arg)
@@ -682,13 +708,31 @@ static int check_tinygo_llvm(const char *version)
 	return -EINVAL;
 }
 
-static int check_tinygo(void)
+/*
+ * TinyGo reports the version of the first go on PATH, so it runs with
+ * the go the helper was built for and nothing else from the caller.
+ */
+static int tinygo_version(char **version)
 {
 	static const char *const args[] = { TINYGO_PATH, "version", NULL };
+	char go_dir[PATH_MAX], path_env[PATH_MAX + 5];
+	const char *const envp[] = {
+		path_env, "HOME=/nonexistent", "GOENV=off", "GOTOOLCHAIN=local",
+		"GOTELEMETRY=off", "GOFLAGS=", NULL,
+	};
+
+	if (strscpy(go_dir, GO_PATH, sizeof(go_dir)) < 0 ||
+	    strsprintf(path_env, sizeof(path_env), "PATH=%s", dirname(go_dir)) < 0)
+		return -ENAMETOOLONG;
+	return run_tool(TINYGO_PATH, args, envp, version);
+}
+
+static int check_tinygo(void)
+{
 	char *version = NULL;
 	int ret;
 
-	ret = run_compiler(TINYGO_PATH, args, &version);
+	ret = tinygo_version(&version);
 	if (!ret && !version)
 		ret = -EIO;
 	if (!ret)
@@ -747,6 +791,82 @@ static void remove_go_work_dir(const char *dir)
 			build_cmd, dir, strerror(-ret));
 }
 
+/*
+ * The process group of the running driver, for the signal handler, and
+ * the signal the helper dies of once the work directory is gone.
+ */
+static volatile sig_atomic_t go_driver_group, go_caught_signal;
+
+static void forward_to_go_driver(int sig)
+{
+	go_caught_signal = sig;
+	if (go_driver_group > 0)
+		kill(-go_driver_group, sig);
+}
+
+static const int go_forwarded_signals[] = { SIGHUP, SIGINT, SIGQUIT, SIGTERM };
+
+static void forward_go_signals(struct sigaction *saved)
+{
+	struct sigaction forward = { .sa_handler = forward_to_go_driver };
+	size_t i;
+
+	sigemptyset(&forward.sa_mask);
+	for (i = 0; i < ARRAY_SIZE(go_forwarded_signals); i++)
+		sigaction(go_forwarded_signals[i], &forward, &saved[i]);
+}
+
+static void restore_go_signals(const struct sigaction *saved)
+{
+	size_t i;
+
+	for (i = 0; i < ARRAY_SIZE(go_forwarded_signals); i++)
+		sigaction(go_forwarded_signals[i], &saved[i], NULL);
+}
+
+/*
+ * A driver killed alone leaves TinyGo and its children running in the
+ * work directory. They are in the driver's process group, and, with the
+ * helper their subreaper, its children once the driver is gone: kill
+ * the group and reap it before the work directory goes.
+ */
+static void reap_go_driver_group(pid_t group)
+{
+	kill(-group, SIGKILL);
+	while (waitpid(-group, NULL, 0) > 0 || errno == EINTR)
+		;
+}
+
+static int run_go_driver_process(const char *const *argv)
+{
+	struct sigaction saved[ARRAY_SIZE(go_forwarded_signals)];
+	int ret;
+	pid_t pid;
+
+	if (prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)) {
+		ret = -errno;
+		pr_err("%s: cannot become the subreaper of the Go build: %s",
+		       build_cmd, strerror(-ret));
+		return ret;
+	}
+	forward_go_signals(saved);
+	pid = spawn_tool(BPF_GO_BUILD_PATH, argv, NULL, true, -1);
+	if (pid < 0) {
+		ret = -errno;
+		pr_err("fork: %s", strerror(-ret));
+	} else {
+		/* The child sets it too; whichever runs first wins the race. */
+		setpgid(pid, pid);
+		go_driver_group = pid;
+		ret = wait_compiler(pid, BPF_GO_BUILD_PATH);
+		reap_go_driver_group(pid);
+		go_driver_group = 0;
+	}
+	restore_go_signals(saved);
+	prctl(PR_SET_CHILD_SUBREAPER, 0, 0, 0, 0);
+	return ret;
+}
+
 static int run_go_driver(const struct go_build *b)
 {
 	const char *own = b->inc_own[0] ? b->inc_own + 2 : b->inc_libbpf + 2;
@@ -764,8 +884,11 @@ static int run_go_driver(const struct go_build *b)
 		       build_cmd, GO_WORK_TEMPLATE, strerror(-ret));
 		return ret;
 	}
-	ret = run_compiler(BPF_GO_BUILD_PATH, argv, NULL);
+	go_caught_signal = 0;
+	ret = run_go_driver_process(argv);
 	remove_go_work_dir(dir);
+	if (go_caught_signal)
+		raise(go_caught_signal);
 	return ret;
 }
 

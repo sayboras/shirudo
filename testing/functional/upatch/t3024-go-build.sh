@@ -33,9 +33,6 @@ repo=$(cd .. && pwd)
 stub="$repo/testing/fixtures/tinygo-stub"
 driver="$repo/vendor/bpf-rs/target/release/bpf-go-build"
 pin=$(sed -n 's/^SHIRUDO_TINYGO_VERSION ?= //p' ../Makefile.version)
-TINYGO_STUB_VERSION=$pin
-TINYGO_STUB_LLVM=22
-export TINYGO_STUB_VERSION TINYGO_STUB_LLVM
 
 # Make bakes the tool paths into the helper, which runs no other.
 built_with() {
@@ -98,16 +95,23 @@ info() {
 	grep -Eq "\"signed_name\" *: *\"$2\"" "$work/info"
 }
 
-# The work directories of the Go builds, which each build removes.
-go_work_dirs() {
-	for dir in /tmp/shirudo-go-*; do
-		[ ! -e "$dir" ] || printf '%s\n' "$dir"
-	done
+# The stub prints the work directory of the build, which the helper
+# removes.
+no_work_dir_left() {
+	dir=$(sed -n 's/^tinygo-stub: work directory //p' "$work/error") &&
+	[ -n "$dir" ] &&
+	[ ! -e "$dir" ]
 }
 
-no_work_dir_left() {
-	go_work_dirs >"$work/dirs.after" &&
-	cmp "$work/dirs.before" "$work/dirs.after"
+# A build run from a directory of its own, where the stub reads the
+# version and LLVM major it reports from tinygo-stub.version.
+go_build_reporting() {
+	mkdir -p "$work/reports" &&
+	printf '%s %s\n' "$1" "$2" >"$work/reports/tinygo-stub.version" &&
+	shift 2 &&
+	(cd "$work/reports" &&
+		"$repo/shirudo" build --experimental-go --keys-dir "$work/keys" \
+			--vmlinux "$repo/vendor/linux/vmlinux.h" "$@")
 }
 
 build_case() {
@@ -115,7 +119,7 @@ build_case() {
 		TAP_COUNT=$((TAP_COUNT + 1))
 		printf 'ok %d - %s # SKIP %s\n' "$TAP_COUNT" "$1" "$skip_reason"
 	else
-		test_expect_success "$1" "go_work_dirs >\"\$work/dirs.before\" && $2"
+		test_expect_success "$1" "$2"
 	fi
 }
 
@@ -140,7 +144,7 @@ test_expect_success 'a plain .go input is refused' '
 		"$work/error"
 '
 
-test_expect_success 'a .bpf.go input refuses the C and Rust options' '
+test_expect_success 'a .bpf.go input refuses the C, Rust and config options' '
 	expect_usage "$work/probe.bpf.go" --experimental-go \
 		--extra-cflags -O2 >"$work/error" 2>&1 &&
 	grep -Fq -- "--extra-cflags applies to C source" "$work/error" &&
@@ -150,11 +154,16 @@ test_expect_success 'a .bpf.go input refuses the C and Rust options' '
 	expect_usage "$work/probe.bpf.go" --experimental-go \
 		--experimental-rust-core >"$work/error" 2>&1 &&
 	grep -Fq -- "--experimental-rust-core requires a .bpf.rs input" \
+		"$work/error" &&
+	expect_usage "$work/probe.bpf.go" --experimental-go \
+		--config-base base --config-map cfg --config-key 0 \
+		>"$work/error" 2>&1 &&
+	grep -Fq -- "--config-base takes a C source or a BPF object, not a .bpf.go input" \
 		"$work/error"
 '
 
 build_case 'a Go source becomes a signed BPF upatch beside it' '
-	go_build "$work/probe.bpf.go" &&
+	go_build "$work/probe.bpf.go" 2>"$work/error" &&
 	info "$work/probe.bpf.upatch" probe &&
 	test ! -e "$work/probe.bpf.o" &&
 	no_work_dir_left
@@ -162,7 +171,7 @@ build_case 'a Go source becomes a signed BPF upatch beside it' '
 
 build_case 'a Go build keeps its object and takes a name and an output' '
 	go_build "$work/probe.bpf.go" --name explicit \
-		-o "$work/explicit.upatch" --emit-artifacts &&
+		-o "$work/explicit.upatch" --emit-artifacts 2>"$work/error" &&
 	info "$work/explicit.upatch" explicit &&
 	test -s "$work/explicit.o" &&
 	no_work_dir_left
@@ -172,33 +181,35 @@ build_case 'two builds of a Go source give the same object' '
 	go_build "$work/probe.bpf.go" -o "$work/first.upatch" \
 		--emit-artifacts &&
 	go_build "$work/probe.bpf.go" -o "$work/second.upatch" \
-		--emit-artifacts &&
+		--emit-artifacts 2>"$work/error" &&
 	cmp "$work/first.o" "$work/second.o" &&
 	no_work_dir_left
 '
 
 build_case 'a TinyGo of another version is refused' '
-	! (TINYGO_STUB_VERSION=0.44.0 &&
-		go_build "$work/probe.bpf.go" -o "$work/older.upatch") \
-		>"$work/error" 2>&1 &&
+	! go_build_reporting 0.44.0 22 "$work/probe.bpf.go" \
+		-o "$work/older.upatch" >"$work/error" 2>&1 &&
 	grep -Fq "is TinyGo 0.44.0, and the helper runs only TinyGo $pin" \
 		"$work/error" &&
-	! (TINYGO_STUB_VERSION="${pin}1" &&
-		go_build "$work/probe.bpf.go" -o "$work/longer.upatch") \
-		>"$work/error" 2>&1 &&
+	! go_build_reporting "${pin}1" 22 "$work/probe.bpf.go" \
+		-o "$work/longer.upatch" >"$work/error" 2>&1 &&
 	grep -Fq "is TinyGo ${pin}1, and the helper runs only TinyGo $pin" \
 		"$work/error" &&
 	test ! -e "$work/older.upatch" &&
-	test ! -e "$work/longer.upatch" &&
-	no_work_dir_left
+	test ! -e "$work/longer.upatch"
 '
 
 build_case 'a TinyGo with a newer LLVM than llc is refused' '
-	! (TINYGO_STUB_LLVM=999 &&
-		go_build "$work/probe.bpf.go" -o "$work/newer.upatch") \
-		>"$work/error" 2>&1 &&
+	! go_build_reporting "$pin" 999 "$work/probe.bpf.go" \
+		-o "$work/newer.upatch" >"$work/error" 2>&1 &&
 	grep -Fq "tinygo uses LLVM 999, newer than LLVM " "$work/error" &&
-	test ! -e "$work/newer.upatch" &&
+	test ! -e "$work/newer.upatch"
+'
+
+build_case 'tinygo version runs without the caller'"'"'s environment' '
+	SHIRUDO_STUB_LEAK=1 go_build "$work/probe.bpf.go" \
+		-o "$work/leak.upatch" 2>"$work/error" &&
+	info "$work/leak.upatch" probe &&
 	no_work_dir_left
 '
 
@@ -212,13 +223,15 @@ build_case 'a failing TinyGo leaves no upatch and no work directory' '
 '
 
 # The stub kills the driver, which leaves mod/, tmp/ and target.json in
-# the work directory for the helper to remove.
-build_case 'a killed driver leaves no upatch and no work directory' '
+# the work directory, and goes on writing there: the helper kills it
+# before it removes the directory.
+build_case 'a killed driver leaves no upatch, no work directory and no TinyGo' '
 	! go_build "$work/killed.bpf.go" >"$work/error" 2>&1 &&
 	grep -Fq "$driver killed by signal 9" "$work/error" &&
 	! grep -Fq "cannot remove the Go work directory" "$work/error" &&
 	test ! -e "$work/killed.bpf.upatch" &&
-	no_work_dir_left
+	no_work_dir_left &&
+	! pgrep -f "$dir/program.ll" >/dev/null
 '
 
 test_done

@@ -419,6 +419,10 @@ static int build_upatch_main(int argc, const char **args,
 		opt_usage(&p, "--experimental-go requires a .bpf.go input");
 		return EXIT_USAGE;
 	}
+	if (go_source && is_config) {
+		opt_usage(&p, "--config-base takes a C source or a BPF object, not a .bpf.go input");
+		return EXIT_USAGE;
+	}
 	if ((rust_source || go_source) && extra_cflags) {
 		opt_usage(&p, "--extra-cflags applies to C source");
 		return EXIT_USAGE;
