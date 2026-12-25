@@ -2311,7 +2311,9 @@ Commands and procedures
 - The Go fixtures of :src:`testing/fixtures/go/`. No make rule, VM
   script or test builds or loads them: they are built with TinyGo and
   loaded on a 7.4 kernel by hand, and ``t3024`` builds a canned program
-  through the TinyGo stub.
+  through the TinyGo stub. No fixture calls ``bpf.ProbeReadUser``,
+  ``Arena.LoadUint32`` or ``Arena.FetchAddUint32``, so the verifier has
+  seen none of the three.
 
 Units and boot
 ~~~~~~~~~~~~~~
