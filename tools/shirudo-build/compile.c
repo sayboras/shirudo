@@ -1003,6 +1003,7 @@ static int run_go_driver(const struct go_build *b)
 		b->vmlinux_h, b->inc_libbpf + 2, own, TINYGO_PATH, GO_PATH,
 		CLANG_PATH, LLVM_LINK_PATH, OPT_PATH, LLC_PATH, NULL,
 	};
+	bool moved = false;
 	int ret;
 
 	if (go_caught_signal)
@@ -1021,10 +1022,12 @@ static int run_go_driver(const struct go_build *b)
 			if (ret)
 				pr_err("%s: cannot move %s to %s: %s", build_cmd,
 				       object, b->output, strerror(-ret));
+			/* The caller sees a later signal and removes the object. */
+			moved = !ret;
 		}
 		remove_go_work_dir(dir);
 	}
-	return go_caught_signal ? -EINTR : ret;
+	return go_caught_signal && !moved ? -EINTR : ret;
 }
 
 void build_hold_go_signals(void)
