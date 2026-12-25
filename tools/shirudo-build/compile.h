@@ -9,6 +9,7 @@
 #define SHIRUDO_BUILD_COMPILE_H
 
 #include <limits.h>
+#include <stdbool.h>
 
 struct build_rust_toolchain {
 	char rustc[PATH_MAX];
@@ -32,7 +33,16 @@ int build_compile_rust_core(const char *source, const char *output,
 
 int build_compile_go(const char *source, const char *output,
 		     const char *vmlinux_h);
-/* Die of the signal that stopped a Go build, once the caller cleaned up. */
-void build_raise_go_signal(void);
+/*
+ * A Go build passes the hangup, interrupt, quit and termination signals
+ * on to its driver, and ignores SIGPIPE, from build_hold_go_signals()
+ * until build_release_go_signals(), which the caller calls once it has
+ * removed its temporary files: it puts the dispositions back and dies of
+ * a signal that came meanwhile.
+ */
+void build_hold_go_signals(void);
+void build_release_go_signals(void);
+/* Whether a held signal came: the caller stops and cleans up. */
+bool build_go_signal_caught(void);
 
 #endif /* SHIRUDO_BUILD_COMPILE_H */

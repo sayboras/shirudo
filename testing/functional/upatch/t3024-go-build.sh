@@ -53,7 +53,11 @@ elif [ ! -e ../vendor/linux/vmlinux.h ]; then
 fi
 
 work=
-trap '[ -z "$work" ] || rm -rf "$work" || true' EXIT
+# A build the SIGTERM case started and did not end is ended here.
+trap '[ -z "$work" ] || {
+	[ ! -s "$work/helper.pid" ] || kill -TERM "$(cat "$work/helper.pid")" 2>/dev/null
+	rm -rf "$work"
+} || true' EXIT
 trap 'exit 1' HUP INT TERM
 work=$(mktemp -d)
 cat >"$work/probe.bpf.go" <<'EOF'
@@ -243,6 +247,7 @@ build_case 'a helper sent SIGTERM leaves no upatch, no work directory and no Tin
 		--vmlinux ../vendor/linux/vmlinux.h "$work/slow.bpf.go" \
 		>"$work/error" 2>&1 &
 	helper=$! &&
+	echo "$helper" >"$work/helper.pid" &&
 	n=0 &&
 	until [ -e "$work/error" ] && grep -q "^tinygo-stub: work directory" "$work/error"; do
 		n=$((n + 1)) && [ "$n" -lt 300 ] && sleep 0.1 || break
@@ -251,6 +256,7 @@ build_case 'a helper sent SIGTERM leaves no upatch, no work directory and no Tin
 	[ -n "$dir" ] &&
 	kill -TERM "$helper" &&
 	{ wait "$helper"; status=$?; } &&
+	: >"$work/helper.pid" &&
 	[ "$status" -eq 143 ] &&
 	test ! -e "$work/slow.bpf.upatch" &&
 	[ ! -e "$dir" ] &&

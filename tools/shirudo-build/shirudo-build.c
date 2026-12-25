@@ -566,12 +566,15 @@ static int build_upatch_main(int argc, const char **args,
 				return 1;
 			}
 		}
+		/* Held until the temporary object is gone. */
+		if (go_source)
+			build_hold_go_signals();
 		if (emit_artifacts) {
 			ret = derive_artifact_o(output, artifact_buf, sizeof(artifact_buf));
 			if (ret) {
 				pr_err("%s: cannot derive .bpf.o path from %s: %s",
 				       build_cmd, output, strerror(-ret));
-				return 1;
+				goto out;
 			}
 			bpf_o = artifact_buf;
 			emitted_o = artifact_buf;
@@ -580,7 +583,7 @@ static int build_upatch_main(int argc, const char **args,
 			if (ret) {
 				pr_err("%s: create temporary object: %s",
 				       build_cmd, strerror(-ret));
-				return 1;
+				goto out;
 			}
 			bpf_o = temp_bpf_o;
 		}
@@ -604,6 +607,12 @@ static int build_upatch_main(int argc, const char **args,
 		return 2;
 	}
 
+	if (go_source && build_go_signal_caught()) {
+		if (emitted_o)
+			unlink(emitted_o);
+		ret = -EINTR;
+		goto out;
+	}
 	if (bpf) {
 		ret = build_package_bpf_object(bpf_o, output, name);
 	} else {
@@ -618,7 +627,8 @@ out:
 		unlink(temp_bpf_o);
 		xstrfree(temp_bpf_o);
 	}
-	build_raise_go_signal();
+	if (go_source)
+		build_release_go_signals();
 
 	if (ret == 0 && emit_artifacts) {
 		printf("emitted:\n");

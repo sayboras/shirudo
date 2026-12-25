@@ -993,11 +993,6 @@ out:
 	return ret;
 }
 
-/*
- * The helper forwards the signals from before it creates the work
- * directory until it has removed it, so that one signal, or a second
- * during the removal, leaves no directory behind.
- */
 static int run_go_driver(const struct go_build *b)
 {
 	const char *own = b->inc_own[0] ? b->inc_own + 2 : b->inc_libbpf + 2;
@@ -1010,8 +1005,8 @@ static int run_go_driver(const struct go_build *b)
 	};
 	int ret;
 
-	go_caught_signal = 0;
-	forward_go_signals();
+	if (go_caught_signal)
+		return -EINTR;
 	if (!mkdtemp(dir)) {
 		ret = -errno;
 		pr_err("%s: cannot create the Go work directory %s: %s",
@@ -1029,12 +1024,23 @@ static int run_go_driver(const struct go_build *b)
 		}
 		remove_go_work_dir(dir);
 	}
-	restore_go_signals();
 	return go_caught_signal ? -EINTR : ret;
 }
 
-void build_raise_go_signal(void)
+void build_hold_go_signals(void)
 {
+	go_caught_signal = 0;
+	forward_go_signals();
+}
+
+bool build_go_signal_caught(void)
+{
+	return go_caught_signal;
+}
+
+void build_release_go_signals(void)
+{
+	restore_go_signals();
 	if (go_caught_signal)
 		raise(go_caught_signal);
 }

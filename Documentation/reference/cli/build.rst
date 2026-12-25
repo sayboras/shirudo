@@ -149,17 +149,18 @@ Building a upatch
    ``SHIRUDO_BPF_GO_BUILD_PATH``), and ``PATH`` is not searched. The
    driver writes the object in the work directory, and the helper moves
    it into place and removes the directory. The driver leads a process
-   group of its own: from before the helper creates the work directory
-   until it has removed it, the helper passes a hangup, interrupt, quit
-   or termination signal on to the group, then dies of that signal once
-   it has removed its temporary files. A signal the helper inherited as
-   ignored, as under ``nohup``, stays ignored. When the driver ends,
-   killed or not, the helper kills what is left of the group and waits
-   for it before it removes the directory. It ignores ``SIGPIPE``
-   meanwhile, so that a standard error closed early, as in a pipe to
-   ``head``, does not end it before it has cleaned up. A helper killed
-   with ``SIGKILL`` takes the driver with it but leaves TinyGo and the work
-   directory, and a stop signal such as Ctrl-Z stops the helper alone.
+   group of its own. From before the helper creates its temporary object
+   until it has removed that object and the work directory, it passes a
+   hangup, interrupt, quit or termination signal on to the group, skips
+   the packaging, then dies of that signal once it has removed its
+   temporary files. A signal the helper inherited as ignored, as under
+   ``nohup``, stays ignored. When the driver ends, killed or not, the
+   helper kills what is left of the group and waits for it before it
+   removes the directory. It ignores ``SIGPIPE`` over the same span, so
+   that a standard error closed early, as in a pipe to ``head``, does
+   not end it before it has cleaned up. A helper killed with ``SIGKILL``
+   takes the driver with it but leaves TinyGo and the work directory,
+   and a stop signal such as Ctrl-Z stops the helper alone.
 #. A ``.bpf.o`` or ``.o`` input is packaged as it is. A ``.jar`` input is
    a Java agent, see `Building a Java upatch`_. Any other input is
    refused.
