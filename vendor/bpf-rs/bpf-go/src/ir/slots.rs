@@ -206,32 +206,22 @@ impl Emitter {
                 "!DIDerivedType(tag: DW_TAG_pointer_type, baseType: null, size: 64, align: 64)"
                     .into()
             }
-            Ty::Struct(elems) => {
+            Ty::Struct(elems) | Ty::Registers(elems) => {
+                let registers = matches!(ty, Ty::Registers(_));
                 let mut members = Vec::new();
                 let mut offset = 0u64;
                 for (k, e) in elems.iter().enumerate() {
                     let (s, a) = layout(e);
-                    offset = offset.next_multiple_of(a);
+                    offset = if registers {
+                        64 * k as u64
+                    } else {
+                        offset.next_multiple_of(a)
+                    };
                     let base = self.di(e);
                     members.push(self.add(format!(
                         "!DIDerivedType(tag: DW_TAG_member, name: \"r{k}\", baseType: {base}, size: {s}, align: {a}, offset: {offset})"
                     )));
                     offset += s;
-                }
-                let elements = self.add(format!("!{{{}}}", members.join(", ")));
-                format!(
-                    "!DICompositeType(tag: DW_TAG_structure_type, size: {size}, align: {align}, elements: {elements})"
-                )
-            }
-            Ty::Registers(elems) => {
-                let mut members = Vec::new();
-                for (k, e) in elems.iter().enumerate() {
-                    let (s, a) = layout(e);
-                    let offset = 64 * k as u64;
-                    let base = self.di(e);
-                    members.push(self.add(format!(
-                        "!DIDerivedType(tag: DW_TAG_member, name: \"r{k}\", baseType: {base}, size: {s}, align: {a}, offset: {offset})"
-                    )));
                 }
                 let elements = self.add(format!("!{{{}}}", members.join(", ")));
                 format!(
