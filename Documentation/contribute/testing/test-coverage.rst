@@ -2306,6 +2306,10 @@ Commands and procedures
 - Completion against the parsers. :src:`completion/shirudo.bash` keeps its
   option lists by hand, and no test compares them with the options the
   commands accept.
+- The Go fixtures of :src:`testing/fixtures/go/`. No make rule, VM
+  script or test builds or loads them: they are built with TinyGo and
+  loaded on a 7.4 kernel by hand, and ``t3024`` builds a canned program
+  through the TinyGo stub.
 
 Units and boot
 ~~~~~~~~~~~~~~

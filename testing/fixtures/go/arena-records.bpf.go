@@ -191,7 +191,11 @@ func unpublish(t bpf.Arena, n uint64) {
 // read its address before the switch before, and their records are lost.
 // A hook delayed across a whole drain can still publish into a table that
 // was emptied, and its stale record then shows again if a later run takes
-// that index without writing over it, as with the C template.
+// that index without writing over it, as with the C template. Delayed
+// across two drains, it writes over a record that a later run published
+// at its index, and the next drain can render a mix of the two. Both need
+// a hook preempted for that long, which only a kernel with preemptible
+// RCU allows.
 //
 // The serializer runs are not concurrent: shirudo runs one at a time, and
 // two that interleaved would make both tables one.
@@ -208,8 +212,8 @@ func flip(active uint64) bpf.Arena {
 // render writes the header and then the published records of t, a word
 // at a time, into the chunk's payload, and returns the bytes it wrote. A
 // record whose hook took an index but has not published it yet is left
-// out and counted as lost, since the drain empties the table after it.
-func render(t bpf.Arena, count uint64, ch *bpf.SerialChunk) uint32 {
+// out; a drain, which empties the table after it, counts it as lost.
+func render(t bpf.Arena, count uint64, drain bool, ch *bpf.SerialChunk) uint32 {
 	n := recorded(count)
 	data := unsafe.Pointer(&ch.Data)
 	var j, unpublished uintptr
@@ -228,6 +232,9 @@ func render(t bpf.Arena, count uint64, ch *bpf.SerialChunk) uint32 {
 	}
 	*(*uint32)(data) = uint32(j)
 	*(*uint32)(unsafe.Add(data, 4)) = sat32(count - n + full)
+	if !drain {
+		unpublished = 0
+	}
 	*(*uint32)(unsafe.Add(data, 8)) = sat32(lost + uint64(unpublished))
 	*(*uint32)(unsafe.Add(data, 12)) = 0
 	return uint32(headerSize + j*recSize)
@@ -248,6 +255,11 @@ func empty(t bpf.Arena, count uint64) {
 //export shirudo_serialize__recs
 func shirudoSerializeRecs(ctx unsafe.Pointer) int32 {
 	c := (*bpf.SerializeCtx)(ctx)
+	// A context of another layout is refused before the tables change.
+	if c == nil || c.Magic != bpf.SerialMagic || c.Version != bpf.SerialVersion ||
+		c.ChunkPayloadSize != bpf.SerialChunkPayload {
+		return -bpf.EINVAL
+	}
 	key := uint32(0)
 	ch := (*bpf.SerialChunk)(bpf.MapLookupElem(unsafe.Pointer(&ser), unsafe.Pointer(&key)))
 	if ch == nil {
@@ -258,11 +270,11 @@ func shirudoSerializeRecs(ctx unsafe.Pointer) int32 {
 		if c.Flags&bpf.SerialCtxFPeek != 0 {
 			t := tableAt(active)
 			count, _ := t.LoadUint64(offCount)
-			n = render(t, count, ch)
+			n = render(t, count, false, ch)
 		} else {
 			t := flip(active)
 			count, _ := t.LoadUint64(offCount)
-			n = render(t, count, ch)
+			n = render(t, count, true, ch)
 			empty(t, count)
 		}
 	}

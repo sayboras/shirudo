@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0 OR BSD-2-Clause
 // Copyright (c) 2026 Authors of shirudo
 
-// Counts the execs of each process in a hash map keyed by its PID, with
-// who ran the last one, where and when. The element goes when the last
-// thread of the process exits.
+// Counts the execs of each process in an LRU hash map keyed by its PID,
+// with who ran the last one, where and when. The element goes when the
+// last thread of the process exits, at best: the kernel skips a run of
+// the exit hook on a CPU where a preempted task left it running, and the
+// element then stays until the map evicts it. A PID reused before then
+// takes over its counts, which firstNs, later than the process's start,
+// shows.
 package main
 
 import (
@@ -24,7 +28,7 @@ type execInfo struct {
 }
 
 type execMap struct {
-	type_       *[bpf.MapTypeHash]int32
+	type_       *[bpf.MapTypeLRUHash]int32
 	max_entries *[4096]int32
 	key         *uint32
 	value       *execInfo

@@ -61,8 +61,10 @@ func seeOpen(ctx unsafe.Pointer) int32 {
 	filename := uintptr(bpf.Arg(ctx, 1))
 	r.ns = bpf.KtimeGetNs()
 	bpf.ProbeReadKernel(unsafe.Pointer(&r.how), uint32(unsafe.Sizeof(r.how)), bpf.ArgPointer(ctx, 2))
-	bpf.ProbeReadUser(unsafe.Pointer(&r.prefix), 8, filename)
+	// The name is read once: a second read of user memory, which another
+	// thread may rewrite in between, need not give the same bytes.
 	r.length = bpf.ProbeReadUserStr(unsafe.Pointer(&r.name), nameLen, filename)
+	r.prefix = *(*uint64)(unsafe.Pointer(&r.name))
 	tgid := uint32(bpf.GetCurrentPidTgid() >> 32)
 	bpf.MapUpdateElem(unsafe.Pointer(&opens), unsafe.Pointer(&tgid), unsafe.Pointer(&r), bpf.Any)
 	return 0
@@ -70,6 +72,9 @@ func seeOpen(ctx unsafe.Pointer) int32 {
 
 // int sb_mount(const char *dev_name, const struct path *path,
 // const char *type, unsigned long flags, void *data)
+//
+// The update copies without a lock, so mounts on two CPUs at once can
+// leave a name that mixes the bytes of both.
 //
 //go:section lsm/sb_mount
 //export see_mount
