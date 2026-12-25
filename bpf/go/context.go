@@ -8,7 +8,9 @@ import "unsafe"
 // Arg returns argument n of the function or hook a tp_btf, fentry, fexit,
 // fmod_ret or lsm program runs on. The kernel passes these programs an
 // array of 64-bit slots, one per argument: fexit adds the return value
-// after the last argument, fmod_ret and lsm the result so far. n must be
+// after the last argument, fmod_ret and lsm the result so far. A struct
+// of more than 8 bytes passed by value takes two slots, as BPF_PROG2 in
+// libbpf counts them, and moves every later slot on by one. n must be
 // a constant, because the verifier refuses a context access at an offset
 // it does not know. Narrow the value to the argument's type:
 // int32(bpf.Arg(ctx, 1)) for an int.
