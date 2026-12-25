@@ -344,9 +344,10 @@ Other make targets
        libraries, because the sanitizer runtimes do not link
        statically. See :doc:`/reference/cli/quote-check`.
    * - ``make install-operator``
-     - Installs the operator binary, the helper under
-       ``$(libexecdir)/shirudo``, ``shirudo-quote-check``, the image
-       scripts, ``vmlinux.h`` and the BPF headers.
+     - Installs the operator binary, the helper and the Go build's
+       driver ``bpf-go-build`` under ``$(libexecdir)/shirudo``,
+       ``shirudo-quote-check``, the image scripts, ``vmlinux.h``, the
+       BPF headers and the Go library under ``$(sharedir)/shirudo/bpf/go``.
    * - ``DESTDIR=<dir>``, ``prefix=<dir>``, ``bindir=<dir>``,
        ``libexecdir=<dir>``, ``systemdunitdir=<dir>``
      - Override the install paths. The unit and dracut directories are

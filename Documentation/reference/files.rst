@@ -94,7 +94,8 @@ Operator host
    * - ``/tmp/shirudo-go-XXXXXX/``
      - ``build``
      - ``0700``
-     - Work directory of a Go build, removed when the build ends.
+     - Work directory of a Go build, removed when the build ends, unless
+       ``SIGKILL`` ends the helper.
    * - ``$TMPDIR/shirudo-bpm-build.XXXXXX/``
      - ``bpm build``
      - ``0700``

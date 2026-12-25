@@ -155,7 +155,9 @@ Building a upatch
    it has removed its temporary files. A signal the helper inherited as
    ignored, as under ``nohup``, stays ignored. When the driver ends,
    killed or not, the helper kills what is left of the group and waits
-   for it before it removes the directory.
+   for it before it removes the directory. A helper killed with
+   ``SIGKILL`` takes the driver with it but leaves TinyGo and the work
+   directory, and a stop signal such as Ctrl-Z stops the helper alone.
 #. A ``.bpf.o`` or ``.o`` input is packaged as it is. A ``.jar`` input is
    a Java agent, see `Building a Java upatch`_. Any other input is
    refused.
@@ -368,8 +370,9 @@ Options
    * - ``--bpf``
      - none
      - off
-     - Embed the compiled ``.bpf.c`` or the supplied ``.bpf.o`` as an
-       unsigned ELF object in a ``.upatch``. This mode writes no
+     - Embed the compiled ``.bpf.c``, ``.bpf.rs`` or ``.bpf.go``, or the
+       supplied ``.bpf.o``, as an unsigned ELF object in a
+       ``.upatch``. This mode writes no
        signature and takes none of ``--keys-dir``, ``--key``,
        ``--cert``, ``--sysroot`` and ``--uprobe-file``. See
        :doc:`/reference/formats/upatch-format`.

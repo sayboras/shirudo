@@ -38,9 +38,11 @@ Before you begin
      SHIRUDO_BPF_GO_BUILD_PATH=$PWD/vendor/bpf-rs/target/release/bpf-go-build \
          make -C testing functional/upatch VM=0 TEST_FILTER='^t3024-'
 
-  Without them those cases skip. The next ``make`` without them builds
-  the helper again with the installed tools' paths, so the helper of the
-  stubs, which signs a canned program, never stays in the tree.
+  Without them those cases skip. The helper of the stubs signs a canned
+  program for any source: ``make shirudo-build`` without the variables
+  builds it again with the installed tools' paths, as does any goal that
+  builds the helper, such as ``make install-operator``. A plain
+  ``make`` builds ``shirudo`` alone and leaves it.
 - For the ``ci-checks`` tests: ``git``, ``jq``, ``pkg-config``,
   ``readelf``, ``spatch`` from Coccinelle with ``libpython3-dev``,
   which its Python rules load, and the kernel's

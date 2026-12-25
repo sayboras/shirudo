@@ -802,6 +802,7 @@ static volatile sig_atomic_t go_driver_group, go_caught_signal;
 static const int go_forwarded_signals[] = { SIGHUP, SIGINT, SIGQUIT, SIGTERM };
 static struct sigaction go_saved_actions[ARRAY_SIZE(go_forwarded_signals)];
 static sigset_t go_saved_mask;
+static pid_t go_helper_pid;
 
 static void forward_to_go_driver(int sig)
 {
@@ -847,6 +848,10 @@ static void restore_go_signals(void)
 static int go_driver_child(void)
 {
 	if (setpgid(0, 0))
+		return -1;
+	/* A helper killed outright takes the driver with it. */
+	if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) ||
+	    getppid() != go_helper_pid)
 		return -1;
 	restore_go_signals();
 	signal(SIGTTOU, SIG_IGN);
@@ -911,6 +916,7 @@ static int run_go_driver_process(const char *const *argv)
 	for (i = 0; i < ARRAY_SIZE(go_forwarded_signals); i++)
 		sigaddset(&block, go_forwarded_signals[i]);
 	sigprocmask(SIG_BLOCK, &block, &go_saved_mask);
+	go_helper_pid = getpid();
 	if (go_caught_signal)
 		pid = -1, errno = EINTR;
 	else
@@ -940,25 +946,39 @@ static int run_go_driver_process(const char *const *argv)
  */
 static int move_go_object(const char *from, const char *to)
 {
+	char tmp[PATH_MAX];
 	unsigned char *data = NULL;
 	size_t len;
+	mode_t mask;
 	int fd, ret;
 
 	if (!rename(from, to))
 		return 0;
 	if (errno != EXDEV)
 		return -errno;
+	/* Across file systems, a copy beside the output takes its place. */
+	if (strsprintf(tmp, sizeof(tmp), "%s.XXXXXX", to) < 0)
+		return -ENAMETOOLONG;
 	ret = read_file(from, GO_OBJECT_MAX, &data, &len);
 	if (ret)
 		return ret;
-	fd = open(to, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+	fd = mkstemp(tmp);
 	if (fd < 0) {
 		ret = -errno;
-	} else {
-		ret = write_complete(fd, data, len);
-		if (close(fd) && !ret)
-			ret = -errno;
+		goto out;
 	}
+	mask = umask(0);
+	umask(mask);
+	ret = fchmod(fd, 0666 & ~mask) ? -errno : 0;
+	if (!ret)
+		ret = write_complete(fd, data, len);
+	if (close(fd) && !ret)
+		ret = -errno;
+	if (!ret && rename(tmp, to))
+		ret = -errno;
+	if (ret)
+		unlink(tmp);
+out:
 	xfree(data, len + 1);
 	return ret;
 }
