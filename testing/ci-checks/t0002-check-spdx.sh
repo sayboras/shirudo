@@ -102,8 +102,10 @@ put "$B/fx/a.bpf.c" '// SPDX-License-Identifier: GPL-2.0 OR BSD-2-Clause' \
 	'#include "common.h"'
 put "$B/bpf/lib/common.h" '/* SPDX-License-Identifier: BSD-2-Clause */'
 put "$B/pkg/Beefile" '[package]' 'license = "GPL-2.0 OR BSD-2-Clause"' \
-	'[[files]]' 'source = "decoders/x.lua"' '[[files]]' 'source = "gen.py"'
+	'[[files]]' 'source = "decoders/x.lua"' '[[files]]' 'source = "gen.py"' \
+	'[[files]]' 'source = "util.go"'
 put "$B/pkg/decoders/x.lua" '-- SPDX-License-Identifier: BSD-2-Clause'
+put "$B/pkg/util.go" '// SPDX-License-Identifier: BSD-2-Clause'
 put "$B/pkg/gen.py" '# SPDX-License-Identifier: BSD-2-Clause'
 put "$B/nolic/Beefile" '[package]' 'name = "x"'
 put "$B/vendor/types.h" '/* SPDX-License-Identifier: GPL-2.0 */'
@@ -115,7 +117,7 @@ put "$B/notag.toml" 'name = "x"'
 
 test_expect_success 'a tree of badly tagged files fails' '
 	! check "$B" &&
-	grep -q "^22 SPDX problems" "$W/err"
+	grep -q "^23 SPDX problems" "$W/err"
 '
 
 test_expect_success 'the form of the tag follows the file type' '
@@ -150,6 +152,7 @@ test_expect_success 'BPF objects and the headers they include carry the dual lic
 
 test_expect_success 'a package ships its sources under the licence of its Beefile' '
 	grep -q "^pkg/decoders/x.lua: shipped by pkg/Beefile under .GPL-2.0 OR BSD-2-Clause. but licensed .BSD-2-Clause." "$W/err" &&
+	grep -q "^pkg/util.go: shipped by pkg/Beefile under .GPL-2.0 OR BSD-2-Clause. but licensed .BSD-2-Clause." "$W/err" &&
 	! grep -q "^pkg/gen.py" "$W/err" &&
 	grep -q "^nolic/Beefile: no license field" "$W/err"
 '

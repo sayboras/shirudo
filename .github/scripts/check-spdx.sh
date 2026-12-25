@@ -265,7 +265,7 @@ while IFS= read -r bee; do
 	sed -n 's/^source[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$bee" >"$work/sources"
 	while IFS= read -r src; do
 		case "$src" in
-		*.c|*.h|*.lua) ;;
+		*.c|*.h|*.go|*.lua) ;;
 		*) continue ;;
 		esac
 		path="$dir/$src"
