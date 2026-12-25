@@ -155,7 +155,9 @@ Building a upatch
    it has removed its temporary files. A signal the helper inherited as
    ignored, as under ``nohup``, stays ignored. When the driver ends,
    killed or not, the helper kills what is left of the group and waits
-   for it before it removes the directory. A helper killed with
+   for it before it removes the directory. It ignores ``SIGPIPE``
+meanwhile, so that a standard error closed early, as in a pipe to
+``head``, does not end it before it has cleaned up. A helper killed with
    ``SIGKILL`` takes the driver with it but leaves TinyGo and the work
    directory, and a stop signal such as Ctrl-Z stops the helper alone.
 #. A ``.bpf.o`` or ``.o`` input is packaged as it is. A ``.jar`` input is

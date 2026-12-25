@@ -801,6 +801,7 @@ static void remove_go_work_dir(const char *dir)
 static volatile sig_atomic_t go_driver_group, go_caught_signal;
 static const int go_forwarded_signals[] = { SIGHUP, SIGINT, SIGQUIT, SIGTERM };
 static struct sigaction go_saved_actions[ARRAY_SIZE(go_forwarded_signals)];
+static struct sigaction go_saved_pipe;
 static sigset_t go_saved_mask;
 static pid_t go_helper_pid;
 
@@ -817,13 +818,21 @@ static void forward_to_go_driver(int sig)
 	errno = err;
 }
 
-/* A signal the helper inherited as ignored, as under nohup, stays so. */
+/*
+ * A signal the helper inherited as ignored, as under nohup, stays so.
+ * SIGPIPE is ignored, so that a closed standard error, as in a pipe to
+ * head, fails the helper's writes instead of killing it before it has
+ * cleaned up.
+ */
 static void forward_go_signals(void)
 {
 	struct sigaction forward = { .sa_handler = forward_to_go_driver };
+	struct sigaction ignore = { .sa_handler = SIG_IGN };
 	size_t i;
 
 	sigemptyset(&forward.sa_mask);
+	sigemptyset(&ignore.sa_mask);
+	sigaction(SIGPIPE, &ignore, &go_saved_pipe);
 	for (i = 0; i < ARRAY_SIZE(go_forwarded_signals); i++) {
 		sigaction(go_forwarded_signals[i], NULL, &go_saved_actions[i]);
 		if (go_saved_actions[i].sa_handler != SIG_IGN)
@@ -837,6 +846,7 @@ static void restore_go_signals(void)
 
 	for (i = 0; i < ARRAY_SIZE(go_forwarded_signals); i++)
 		sigaction(go_forwarded_signals[i], &go_saved_actions[i], NULL);
+	sigaction(SIGPIPE, &go_saved_pipe, NULL);
 }
 
 /*

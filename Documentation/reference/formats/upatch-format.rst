@@ -858,7 +858,8 @@ Each decoder entry:
      - 64
      - ``source``
      - NUL-terminated relative path of the decoder source, resolved
-       against the directory of the ``.bpf.c`` file. No ``..`` component.
+       against the directory of the ``.bpf.c``, ``.bpf.rs`` or ``.bpf.go``
+       file. No ``..`` component.
    * - +160
      - 32
      - ``entrypoint``

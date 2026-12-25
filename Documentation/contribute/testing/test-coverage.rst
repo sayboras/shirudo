@@ -335,7 +335,8 @@ unit tests offline with the pinned Rust toolchain.
        a TinyGo that fails are refused, and ``tinygo version`` runs
        without the caller's environment. No build leaves its
        ``/tmp/shirudo-go-*`` work directory, not even one whose driver a
-       signal kills, and that build leaves no TinyGo running. Without
+       signal kills or whose helper ``SIGTERM`` ends, and such a build
+       leaves no TinyGo running. Without
        that helper these cases skip; the unit job of CI builds it with
        :src:`.github/scripts/test-go-build.sh`, where a skip fails.
    * - ``t3101-target-fixtures``

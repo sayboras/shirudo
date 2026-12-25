@@ -72,6 +72,7 @@ func main() {}
 EOF
 cp "$work/probe.bpf.go" "$work/fail.bpf.go"
 cp "$work/probe.bpf.go" "$work/killed.bpf.go"
+cp "$work/probe.bpf.go" "$work/slow.bpf.go"
 cp "$work/probe.bpf.go" "$work/plain.go"
 "$S" genkey --keys-dir "$work/keys" >/dev/null 2>&1 ||
 	test_skip_all "genkey failed (OpenSSL without ML-DSA?)"
@@ -231,6 +232,28 @@ build_case 'a killed driver leaves no upatch, no work directory and no TinyGo' '
 	! grep -Fq "cannot remove the Go work directory" "$work/error" &&
 	test ! -e "$work/killed.bpf.upatch" &&
 	no_work_dir_left &&
+	! pgrep -f "$dir/program.ll" >/dev/null
+'
+
+# The stub runs until it is killed: SIGTERM to the helper reaches it
+# through the driver's process group, and the helper, once it has removed
+# the work directory, dies of the signal.
+build_case 'a helper sent SIGTERM leaves no upatch, no work directory and no TinyGo' '
+	"$S" build --experimental-go --keys-dir "$work/keys" \
+		--vmlinux ../vendor/linux/vmlinux.h "$work/slow.bpf.go" \
+		>"$work/error" 2>&1 &
+	helper=$! &&
+	n=0 &&
+	until [ -e "$work/error" ] && grep -q "^tinygo-stub: work directory" "$work/error"; do
+		n=$((n + 1)) && [ "$n" -lt 300 ] && sleep 0.1 || break
+	done &&
+	dir=$(sed -n "s/^tinygo-stub: work directory //p" "$work/error") &&
+	[ -n "$dir" ] &&
+	kill -TERM "$helper" &&
+	{ wait "$helper"; status=$?; } &&
+	[ "$status" -eq 143 ] &&
+	test ! -e "$work/slow.bpf.upatch" &&
+	[ ! -e "$dir" ] &&
 	! pgrep -f "$dir/program.ll" >/dev/null
 '
 
