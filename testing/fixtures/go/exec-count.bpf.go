@@ -7,7 +7,9 @@
 // the exit hook on a CPU where a preempted task left it running, and the
 // element then stays until the map evicts it. A PID reused before then
 // takes over its counts, which firstNs, later than the process's start,
-// shows.
+// shows. The run writes through the element it looked up: when execs of
+// new processes evict and reuse that element in between, its writes land
+// in another process's entry.
 package main
 
 import (

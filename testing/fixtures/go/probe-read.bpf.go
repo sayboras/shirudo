@@ -3,7 +3,7 @@
 
 // Copies what the kernel's hooks point to: the file name and the open
 // flags of each process's last open, from user and kernel memory, and the
-// device name of the last mount.
+// device name of the last mount, empty for a mount without one.
 package main
 
 import (
@@ -51,6 +51,12 @@ type mountMap struct {
 //go:linkname mounts last_mount
 var mounts mountMap
 
+// The number of updates of last_mount, published after each. Runs on two
+// CPUs at once can count one.
+//
+//go:linkname mountGen mount_gen
+var mountGen uint32
+
 // long do_sys_openat2(int dfd, const char __user *filename,
 // struct open_how *how)
 //
@@ -74,16 +80,22 @@ func seeOpen(ctx unsafe.Pointer) int32 {
 // const char *type, unsigned long flags, void *data)
 //
 // The update copies without a lock, so mounts on two CPUs at once can
-// leave a name that mixes the bytes of both.
+// leave a name that mixes the bytes of both. mount_gen counts the
+// updates; a reader that sees it unchanged around its read of the name
+// saw no update finish in between.
 //
 //go:section lsm/sb_mount
 //export see_mount
 func seeMount(ctx unsafe.Pointer) int32 {
 	var dev [64]byte
 	key := uint32(0)
-	if bpf.ProbeReadKernelStr(unsafe.Pointer(&dev), uint32(len(dev)), bpf.ArgPointer(ctx, 0)) > 0 {
-		bpf.MapUpdateElem(unsafe.Pointer(&mounts), unsafe.Pointer(&key), unsafe.Pointer(&dev), bpf.Any)
+	// A mount with no source, such as one that changes propagation,
+	// passes NULL: its name is stored empty.
+	if bpf.ProbeReadKernelStr(unsafe.Pointer(&dev), uint32(len(dev)), bpf.ArgPointer(ctx, 0)) <= 0 {
+		dev = [64]byte{}
 	}
+	bpf.MapUpdateElem(unsafe.Pointer(&mounts), unsafe.Pointer(&key), unsafe.Pointer(&dev), bpf.Any)
+	bpf.StoreReleaseUint32(&mountGen, bpf.LoadAcquireUint32(&mountGen)+1)
 	return int32(bpf.Arg(ctx, 5))
 }
 

@@ -189,13 +189,13 @@ func unpublish(t bpf.Arena, n uint64) {
 // switch still writes into the table it leaves, which the drain expects.
 // The indices taken in the emptied table since then belong to hooks that
 // read its address before the switch before, and their records are lost.
-// A hook delayed across a whole drain can still publish into a table that
-// was emptied, and its stale record then shows again if a later run takes
-// that index without writing over it, as with the C template. Delayed
-// across two drains, it writes over a record that a later run published
-// at its index, and the next drain can render a mix of the two. Both need
-// a hook preempted for that long, which only a kernel with preemptible
-// RCU allows.
+// A hook that took its index before the last drain and publishes after
+// it leaves a record in a table whose count is 0, so flip unpublishes
+// every record of the spare, not the count's. A hook delayed across two
+// drains still writes over a record a later run published at its index,
+// and the next drain can render a mix of the two. The drain waits for no
+// running hook, so an interrupt or a descheduled vCPU can make that
+// delay; preemptible RCU makes it longer and more likely.
 //
 // The serializer runs are not concurrent: shirudo runs one at a time, and
 // two that interleaved would make both tables one.
@@ -203,7 +203,7 @@ func flip(active uint64) bpf.Arena {
 	spare := tableAt(drainAddr)
 	late, _ := spare.SwapUint64(offCount, 0)
 	account(0, late)
-	unpublish(spare, recorded(late))
+	unpublish(spare, nrRecs)
 	bpf.StoreReleaseUint64(&activeAddr, drainAddr)
 	drainAddr = active
 	return tableAt(active)
