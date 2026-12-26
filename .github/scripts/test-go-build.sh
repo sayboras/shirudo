@@ -8,6 +8,11 @@
 
 set -eu
 cd "$(git rev-parse --show-toplevel)"
+# The toolchain tests.sh setup prepared, OpenSSL among it, for make.
+if [ -r build/vm-toolchain.env ]; then
+	# shellcheck source=/dev/null
+	. build/vm-toolchain.env
+fi
 version=$(make -s rust-version)
 cargo "+$version" build --offline --locked --release -p bpf-go \
 	--manifest-path vendor/bpf-rs/Cargo.toml
