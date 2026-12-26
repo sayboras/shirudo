@@ -9,4 +9,10 @@ if ! rustup which --toolchain "$version" rustc >/dev/null 2>&1; then
 	rustup toolchain install "$version" --profile minimal
 fi
 cargo "+$version" build --offline --locked --manifest-path vendor/bpf-rs/Cargo.toml
+# The refusal tests of bpf-go compile with llc, which the LLVM packages
+# install as llc-23.
+if [ -z "${LLC:-}" ]; then
+	LLC=$(command -v llc-23 || command -v llc || :)
+	export LLC
+fi
 cargo "+$version" test --offline --locked --manifest-path vendor/bpf-rs/Cargo.toml --workspace

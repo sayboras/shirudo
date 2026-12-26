@@ -11,6 +11,9 @@ use std::path::PathBuf;
 #[test]
 fn empties_a_tree_with_read_only_directories_but_not_symlink_targets() {
     let base = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("clean");
+    // A failed run leaves read-only directories that remove_dir_all
+    // cannot empty.
+    let _ = clean(&base);
     let _ = fs::remove_dir_all(&base);
     let work = base.join("work");
     let outside = base.join("outside");

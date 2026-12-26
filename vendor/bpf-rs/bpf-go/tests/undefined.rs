@@ -83,7 +83,10 @@ fn compile() -> Option<Vec<u8>> {
         .output()
         .is_ok_and(|o| o.status.success())
     {
-        eprintln!("llc not found: set LLC to test refusals on a compiled object");
+        let msg = "llc not found: set LLC to test refusals on a compiled object";
+        // CI runs these tests, never skips them.
+        assert!(std::env::var_os("CI").is_none(), "{msg}");
+        eprintln!("{msg}");
         return None;
     }
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
