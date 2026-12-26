@@ -642,7 +642,9 @@ needs TinyGo at the version :src:`Makefile.version` pins in
 supports. The helper runs the ``tinygo`` and ``go`` it was built for,
 ``/usr/bin/tinygo`` and ``/usr/bin/go`` unless ``SHIRUDO_TINYGO_PATH``
 and ``SHIRUDO_GO_PATH`` named others when it was built, and refuses
-another TinyGo version. A TinyGo release binary works, although its own
+another TinyGo version. ``SHIRUDO_GO_PATH`` names an executable called
+``go``: TinyGo runs ``go`` from ``PATH``, which the driver sets to that
+directory, so the build refuses a name such as ``go-1.27``. A TinyGo release binary works, although its own
 LLVM has no BPF backend: the helper's driver, ``bpf-go-build``, retargets
 TinyGo's output and compiles it with LLVM 23's ``llc``. The operator
 package installs ``bpf-go-build`` and the Go library, and depends on

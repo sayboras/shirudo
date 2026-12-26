@@ -93,6 +93,10 @@ SHIRUDO_RUST_SYSROOT := $(sharedir)/shirudo/rust-bpf/$(SHIRUDO_RUST_VERSION)-v4
 # of the installed library.
 SHIRUDO_TINYGO_PATH ?= /usr/bin/tinygo
 SHIRUDO_GO_PATH ?= /usr/bin/go
+# TinyGo runs go from PATH, which bpf-go-build sets to its directory.
+ifneq ($(notdir $(SHIRUDO_GO_PATH)),go)
+$(error SHIRUDO_GO_PATH=$(SHIRUDO_GO_PATH) does not name an executable called go)
+endif
 SHIRUDO_BPF_GO_BUILD_PATH ?= $(SHIRUDO_LIBEXEC_DIR)/bpf-go-build
 SHIRUDO_BPF_GO_SOURCE_PATH ?= $(sharedir)/shirudo/bpf/go
 
