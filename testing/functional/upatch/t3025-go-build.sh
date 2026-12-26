@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Authors of shirudo
 #
-# t3024 -- build and sign a Go upatch through --experimental-go.
+# t3025 -- build and sign a Go upatch through --experimental-go.
 # The usage refusals run against any helper. The cases that run TinyGo
 # and bpf-go-build need a helper built with the stubs of
 # testing/fixtures/tinygo-stub and the driver cargo builds, as

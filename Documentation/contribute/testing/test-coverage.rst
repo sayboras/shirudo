@@ -322,7 +322,7 @@ unit tests offline with the pinned Rust toolchain.
        Mixed Beefiles exercise signed load and unload pairs, Rust
        toolchain metadata, and the ``--vmlinux`` checks for Rust-only and
        prebuilt-only packages.
-   * - ``t3024-go-build``
+   * - ``t3025-go-build``
      - A ``.bpf.go`` input without ``--experimental-go``, the option with
        another input, a plain ``.go`` input and the C, Rust and config
        options are refused. With a helper built for the TinyGo stub of
@@ -2310,7 +2310,7 @@ Commands and procedures
   commands accept.
 - The Go fixtures of :src:`testing/fixtures/go/`. No make rule, VM
   script or test builds or loads them: they are built with TinyGo and
-  loaded on a 7.4 kernel by hand, and ``t3024`` builds a canned program
+  loaded on a 7.4 kernel by hand, and ``t3025`` builds a canned program
   through the TinyGo stub. No fixture calls ``bpf.ProbeReadUser``,
   ``Arena.LoadUint32`` or ``Arena.FetchAddUint32``, so the verifier has
   seen none of the three.

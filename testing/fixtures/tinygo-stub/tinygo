@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Authors of shirudo
 #
-# testing/fixtures/tinygo-stub/tinygo -- stand in for TinyGo in t3024.
+# testing/fixtures/tinygo-stub/tinygo -- stand in for TinyGo in t3025.
 # The helper and bpf-go-build start it with a cleared environment and
 # PATH set to the directory of Go, so it reads no variable and runs
 # builtins, and /bin/mkdir and /bin/chmod by path. `version` prints the version Makefile.version pins

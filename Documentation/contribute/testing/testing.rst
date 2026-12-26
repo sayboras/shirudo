@@ -24,7 +24,7 @@ Before you begin
   ``cryptsetup-bin`` and ``mkfs.ext4`` from ``e2fsprogs`` for the image
   tests, ``libtpms-dev`` for the TPM simulator helper and ``rpmbuild``
   for the rpm packaging test.
-- For the cases of ``t3024`` that run TinyGo: ``bpf-go-build``, which
+- For the cases of ``t3025`` that run TinyGo: ``bpf-go-build``, which
   ``cargo build --offline --locked --release -p bpf-go --manifest-path
   vendor/bpf-rs/Cargo.toml`` builds, and a helper built with the stubs
   of :src:`testing/fixtures/tinygo-stub/`. Give the three variables to
@@ -36,7 +36,7 @@ Before you begin
      SHIRUDO_TINYGO_PATH=$PWD/testing/fixtures/tinygo-stub/tinygo \
      SHIRUDO_GO_PATH=$PWD/testing/fixtures/tinygo-stub/go \
      SHIRUDO_BPF_GO_BUILD_PATH=$PWD/vendor/bpf-rs/target/release/bpf-go-build \
-         make -C testing functional/upatch VM=0 TEST_FILTER='^t3024-'
+         make -C testing functional/upatch VM=0 TEST_FILTER='^t3025-'
 
   Without them those cases skip. The helper of the stubs signs a canned
   program for any source: ``make shirudo-build`` without the variables

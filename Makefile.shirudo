@@ -506,7 +506,7 @@ FORCE_VMLINUX_BTF:
 
 # The helper runs only the tools whose paths it was built with: a build
 # with other paths rebuilds it, so that a helper built for the stubs of
-# t3024 does not outlive the test.
+# t3025 does not outlive the test.
 TOOL_PATH_STAMP := build/tool-paths
 TOOL_PATHS := $(filter -D%,$(CFLAGS_BASE)) $(SHIRUDO_BPF_SYS_INCDIR)
 

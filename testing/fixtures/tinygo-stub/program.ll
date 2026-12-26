@@ -1,7 +1,7 @@
 ; SPDX-License-Identifier: GPL-2.0 OR BSD-2-Clause
 ; Copyright (c) 2026 Authors of shirudo
 ;
-; What the TinyGo stub writes for t3024 in place of TinyGo's IR: one
+; What the TinyGo stub writes for t3025 in place of TinyGo's IR: one
 ; //go:section program as TinyGo 0.45.0 writes it for its maixbit target,
 ; with the riscv64 triple, the CPU and features of that target in the
 ; attribute group, and a subroutine type that holds the parameter alone,
