@@ -857,14 +857,21 @@ static void restore_go_signals(void)
  */
 static int go_driver_child(void)
 {
+	struct sigaction ignore = { .sa_handler = SIG_IGN };
+
 	if (setpgid(0, 0))
 		return -1;
 	/* A helper killed outright takes the driver with it. */
-	if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) ||
-	    getppid() != go_helper_pid)
+	if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0))
 		return -1;
+	if (getppid() != go_helper_pid) {
+		errno = ESRCH;
+		return -1;
+	}
 	restore_go_signals();
-	signal(SIGTTOU, SIG_IGN);
+	sigemptyset(&ignore.sa_mask);
+	if (sigaction(SIGTTOU, &ignore, NULL))
+		return -1;
 	return sigprocmask(SIG_SETMASK, &go_saved_mask, NULL);
 }
 
@@ -888,7 +895,7 @@ static int wait_go_driver(pid_t pid)
 		return -EIO;
 	}
 	pr_err("%s killed by signal %d", BPF_GO_BUILD_PATH, info.si_status);
-	return -EINTR;
+	return -EIO;
 }
 
 /*
@@ -927,11 +934,13 @@ static int run_go_driver_process(const char *const *argv)
 		sigaddset(&block, go_forwarded_signals[i]);
 	sigprocmask(SIG_BLOCK, &block, &go_saved_mask);
 	go_helper_pid = getpid();
-	if (go_caught_signal)
-		pid = -1, errno = EINTR;
-	else
+	if (go_caught_signal) {
+		pid = -1;
+		errno = EINTR;
+	} else {
 		pid = spawn_tool(BPF_GO_BUILD_PATH, argv, NULL,
 				 go_driver_child, -1);
+	}
 	if (pid < 0) {
 		ret = -errno;
 		if (ret != -EINTR)
