@@ -3,7 +3,7 @@
 ;
 ; Lines of TinyGo 0.45.0's IR (-opt=2, the maixbit target) for a program
 ; with a hash map and a .rodata setting, cut down to what the first pass
-; reads and edits; the metadata is renumbered.
+; reads and edits, and @main last; the metadata is renumbered.
 ; ModuleID = 'main'
 source_filename = "main"
 target datalayout = "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128"
@@ -100,3 +100,8 @@ attributes #4 = { nounwind }
 !47 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: null, size: 64, align: 64, dwarfAddressSpace: 0)
 !49 = !{!5, !9, !30}
 !50 = !{i32 1, !"target-abi", !"lp64"}
+
+define void @main() local_unnamed_addr #2 {
+entry:
+  ret void
+}

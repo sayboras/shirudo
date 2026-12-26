@@ -6,6 +6,8 @@
 use bpf_go::ir::{ShimSymbols, prepare, shim_symbols};
 
 const TINYGO: &str = include_str!("fixtures/tinygo.ll");
+/// The fixture's start code, which a test replaces with its own.
+const MAIN: &str = "define void @main() local_unnamed_addr #2 {\nentry:\n  ret void\n}\n";
 
 fn line<'a>(ir: &'a str, start: &str) -> &'a str {
     ir.lines()
@@ -212,18 +214,29 @@ fn refuses_a_map_that_is_not_a_struct() {
 #[test]
 fn refuses_an_initializer_left_in_the_start_code() {
     let start = "define void @main() local_unnamed_addr #2 {\nentry:\n  tail call fastcc void @runtime.run()\n  ret void\n}\n\ndefine internal fastcc void @runtime.run() unnamed_addr #2 {\nentry:\n  %0 = tail call ptr @__shirudo_go_map_lookup_elem(ptr null, ptr null)\n  ret void\n}\n";
-    let e = match prepare(&format!("{TINYGO}\n{start}")) {
+    let e = match prepare(&TINYGO.replacen(MAIN, start, 1)) {
         Ok(_) => panic!("no error with an initializer in the start code"),
         Err(e) => e,
     };
-    assert!(e.contains("could not run at build time"), "{e}");
+    assert!(e.contains("calls into the program"), "{e}");
     assert!(e.contains("@__shirudo_go_map_lookup_elem"), "{e}");
+}
+
+/// Without TinyGo's start code there is nothing to search: refuse
+/// rather than take the module.
+#[test]
+fn refuses_a_module_without_start_code() {
+    let e = match prepare(&TINYGO.replacen(MAIN, "", 1)) {
+        Ok(_) => panic!("no error without @main"),
+        Err(e) => e,
+    };
+    assert!(e.contains("no start code @main"), "{e}");
 }
 
 #[test]
 fn takes_start_code_that_calls_neither_the_program_nor_the_library() {
     let start = "define void @main() local_unnamed_addr #2 {\nentry:\n  tail call fastcc void @runtime.printstring(ptr null, i64 3)\n  ret void\n}\n";
-    prepare(&format!("{TINYGO}\n{start}")).unwrap();
+    prepare(&TINYGO.replacen(MAIN, start, 1)).unwrap();
 }
 
 /// The fixture with a function of `body` added, and the error of the

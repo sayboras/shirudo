@@ -54,8 +54,9 @@ fn drop_token(line: &str, t: &Token) -> Edit {
 
 /// The start code of TinyGo's runtime, `@main` and what it calls, never
 /// runs in a BPF program. A package initializer TinyGo could not run at
-/// build time stays there: refuse a module whose start code calls into
-/// the program's package or the library's helpers.
+/// build time stays there, and so does the body of `func main`: refuse a
+/// module whose start code calls into the program's package or the
+/// library's helpers.
 fn refuse_unrun_init(m: &Module) -> Result<(), String> {
     let mut bodies: HashMap<&str, Vec<usize>> = HashMap::new();
     let mut current = None;
@@ -70,6 +71,11 @@ fn refuse_unrun_init(m: &Module) -> Result<(), String> {
             bodies.entry(f).or_default().push(i);
         }
     }
+    // Without it nothing is searched: fail closed when TinyGo's output
+    // changes.
+    if !bodies.contains_key("main") {
+        return Err("TinyGo wrote no start code @main to check for package initializers".into());
+    }
     let mut seen = HashSet::from(["main"]);
     let mut queue = vec!["main"];
     while let Some(f) = queue.pop() {
@@ -79,7 +85,7 @@ fn refuse_unrun_init(m: &Module) -> Result<(), String> {
                 if name.starts_with("main.") || name.starts_with("__shirudo_go_") {
                     return Err(at(
                         i,
-                        "a package initializer that TinyGo could not run at build time is left in the start code, which a BPF program never runs; compute the value in the program instead",
+                        "the start code, which a BPF program never runs, calls into the program: keep func main empty, and compute in the program a package-level value TinyGo could not set at build time",
                         m.lines[i],
                     ));
                 }
