@@ -349,6 +349,8 @@ impl Build<'_> {
             "-fno-jump-tables",
             "-O2",
             "-g",
+            // The caller's directory would differ from build to build.
+            "-fdebug-compilation-dir=.",
             "-Wall",
             "-Wextra",
             "-Wshadow",
