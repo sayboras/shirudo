@@ -4,7 +4,8 @@
 ; What the TinyGo stub writes for t3024 in place of TinyGo's IR: one
 ; //go:section program as TinyGo 0.45.0 writes it for its maixbit target,
 ; with the riscv64 triple, the CPU and features of that target in the
-; attribute group, and a subroutine type that holds the parameter alone.
+; attribute group, and a subroutine type that holds the parameter alone,
+; and the start code @main of an empty func main.
 
 ; ModuleID = 'main'
 source_filename = "main"
@@ -16,6 +17,11 @@ define noundef i32 @handle_exec(ptr readnone captures(none) %ctx) local_unnamed_
 entry:
     #dbg_value(ptr %ctx, !11, !DIExpression(), !12)
   ret i32 0, !dbg !13
+}
+
+define void @main() local_unnamed_addr #0 {
+entry:
+  ret void
 }
 
 attributes #0 = { minsize mustprogress nofree noinline norecurse nosync nounwind optsize willreturn memory(none) "target-cpu"="generic-rv64" "target-features"="+64bit,+a,+c,+d,+f,+m,+zaamo,+zalrsc,+zicsr,+zifencei,+zmmul,-relax" }

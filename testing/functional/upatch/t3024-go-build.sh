@@ -182,6 +182,8 @@ build_case 'a Go build keeps its object and takes a name and an output' '
 	no_work_dir_left
 '
 
+# The stub stands in for TinyGo alone: the driver's passes, clang on the
+# shim, llvm-link, opt and llc run as in a real build.
 build_case 'two builds of a Go source give the same object' '
 	go_build "$work/probe.bpf.go" -o "$work/first.upatch" \
 		--emit-artifacts &&
@@ -204,7 +206,7 @@ build_case 'a TinyGo of another version is refused' '
 	test ! -e "$work/longer.upatch"
 '
 
-build_case 'a TinyGo with a newer LLVM than llc is refused' '
+build_case 'a TinyGo with a newer LLVM than llvm-link is refused' '
 	! go_build_reporting "$pin" 999 "$work/probe.bpf.go" \
 		-o "$work/newer.upatch" >"$work/error" 2>&1 &&
 	grep -Fq "tinygo uses LLVM 999, newer than LLVM " "$work/error" &&

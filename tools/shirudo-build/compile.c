@@ -682,12 +682,15 @@ static int check_tinygo_release(const char *version)
 	return -EINVAL;
 }
 
-/* llc reads the IR TinyGo writes, so TinyGo's LLVM may not be newer. */
+/*
+ * llvm-link and then opt read the IR TinyGo writes, so TinyGo's LLVM may
+ * not be newer than theirs.
+ */
 static int check_tinygo_llvm(const char *version)
 {
-	static const char *const llc_args[] = { LLC_PATH, "--version", NULL };
-	__u64 tinygo_major, llc_major;
-	char *llc_version = NULL;
+	static const char *const tools[] = { LLVM_LINK_PATH, OPT_PATH };
+	__u64 tinygo_major, major;
+	size_t i;
 	int ret;
 
 	if (llvm_major(version, &tinygo_major)) {
@@ -695,19 +698,28 @@ static int check_tinygo_llvm(const char *version)
 		       build_cmd, TINYGO_PATH);
 		return -EINVAL;
 	}
-	ret = run_compiler(LLC_PATH, llc_args, &llc_version);
-	if (!ret && !llc_version)
-		ret = -EIO;
-	if (!ret)
-		ret = llc_llvm_major(llc_version, &llc_major);
-	xstrfree(llc_version);
-	if (ret)
-		return ret;
-	if (tinygo_major <= llc_major)
-		return 0;
-	pr_err("%s: tinygo uses LLVM %llu, newer than LLVM %llu in %s",
-	       build_cmd, tinygo_major, llc_major, LLC_PATH);
-	return -EINVAL;
+	for (i = 0; i < ARRAY_SIZE(tools); i++) {
+		const char *const args[] = { tools[i], "--version", NULL };
+		char *out = NULL;
+
+		ret = run_compiler(tools[i], args, &out);
+		if (!ret && !out)
+			ret = -EIO;
+		if (!ret && llvm_major(out, &major)) {
+			pr_err("%s: %s --version did not report an LLVM major version",
+			       build_cmd, tools[i]);
+			ret = -EINVAL;
+		}
+		xstrfree(out);
+		if (ret)
+			return ret;
+		if (tinygo_major > major) {
+			pr_err("%s: tinygo uses LLVM %llu, newer than LLVM %llu in %s",
+			       build_cmd, tinygo_major, major, tools[i]);
+			return -EINVAL;
+		}
+	}
+	return 0;
 }
 
 /*

@@ -137,7 +137,8 @@ Building a upatch
    directory of ``/usr/bin/go`` alone on ``PATH`` and none of the
    caller's environment, and refuses a
    TinyGo other than 0.45.0, the version :src:`Makefile.version` pins,
-   and a TinyGo whose LLVM major version is newer than ``llc``'s. It
+   and a TinyGo whose LLVM major version is newer than that of
+   ``llvm-link`` or ``opt``, which read its IR. It
    then runs ``bpf-go-build`` from the helper's libexec directory with
    an empty work directory ``/tmp/shirudo-go-*`` and absolute paths.
    The driver runs TinyGo with the riscv64 target whose data layout
