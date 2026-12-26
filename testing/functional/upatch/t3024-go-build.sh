@@ -90,7 +90,7 @@ expect_usage() {
 # path.
 go_build() {
 	"$S" build --experimental-go --keys-dir "$work/keys" \
-		--vmlinux ../vendor/linux/vmlinux.h "$@"
+		--vmlinux "$repo/vendor/linux/vmlinux.h" "$@"
 }
 
 info() {
@@ -183,12 +183,13 @@ build_case 'a Go build keeps its object and takes a name and an output' '
 '
 
 # The stub stands in for TinyGo alone: the driver's passes, clang on the
-# shim, llvm-link, opt and llc run as in a real build.
+# shim, llvm-link, opt and llc run as in a real build. The second runs
+# from another directory, which no object may record.
 build_case 'two builds of a Go source give the same object' '
 	go_build "$work/probe.bpf.go" -o "$work/first.upatch" \
 		--emit-artifacts &&
-	go_build "$work/probe.bpf.go" -o "$work/second.upatch" \
-		--emit-artifacts 2>"$work/error" &&
+	(cd ../tools && go_build "$work/probe.bpf.go" \
+		-o "$work/second.upatch" --emit-artifacts) 2>"$work/error" &&
 	cmp "$work/first.o" "$work/second.o" &&
 	no_work_dir_left
 '
