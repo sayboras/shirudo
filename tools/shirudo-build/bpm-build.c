@@ -1376,6 +1376,10 @@ int build_remove_tree(const char *path)
 		return errno == ENOENT ? 0 : -errno;
 	if (!S_ISDIR(st.st_mode))
 		return unlink(path) ? -errno : 0;
+	/* Go's module cache leaves its directories read-only. */
+	if ((st.st_mode & 0700) != 0700 &&
+	    chmod(path, (st.st_mode & 07777) | 0700))
+		return -errno;
 	dir = opendir(path);
 	if (!dir)
 		return -errno;

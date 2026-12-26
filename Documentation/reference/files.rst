@@ -85,8 +85,9 @@ Operator host
    * - ``<sharedir>/shirudo/bpf/go/``
      - operator package, ``make install-operator``
      - none
-     - The Go library a ``.bpf.go`` program imports, when the source is
-       not in a checkout with its own ``bpf/go``.
+     - The Go library a ``.bpf.go`` program imports, when neither the
+       source nor the current directory is in a shirudo checkout. In a
+       checkout, the build takes that checkout's ``bpf/go`` alone.
    * - ``/tmp/shirudo-build-XXXXXX.bpf.o``
      - ``build``
      - none
