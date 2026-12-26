@@ -6,6 +6,7 @@
 use bpf_go::{refusals, undefined_cause, undefined_references};
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::OnceLock;
 
 #[test]
 fn names_the_cause_of_each_known_symbol() {
@@ -68,8 +69,14 @@ define i32 @prog_kfunc(ptr %ctx) section "tp_btf/d" {
 declare void @llvm.trap()
 "#;
 
-/// The object llc makes of `IR`, or `None` without llc.
+/// The object llc makes of `IR`, or `None` without llc. The tests run in
+/// parallel and would race on its files, so it is compiled once.
 fn object() -> Option<Vec<u8>> {
+    static OBJECT: OnceLock<Option<Vec<u8>>> = OnceLock::new();
+    OBJECT.get_or_init(compile).clone()
+}
+
+fn compile() -> Option<Vec<u8>> {
     let llc = std::env::var_os("LLC").unwrap_or_else(|| "llc".into());
     if !Command::new(&llc)
         .arg("--version")
