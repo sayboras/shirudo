@@ -22,6 +22,11 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     let p = |i: usize| Path::new(&args[i]);
+    // TinyGo runs go from PATH, which the build sets to its directory.
+    if p(8).file_name() != Some("go".as_ref()) {
+        eprintln!("bpf-go-build: {} is not named go", p(8).display());
+        return ExitCode::from(2);
+    }
     if let Err(e) = bpf_go::check_work_dir(p(2)) {
         eprintln!("bpf-go-build: {e}");
         return ExitCode::from(2);

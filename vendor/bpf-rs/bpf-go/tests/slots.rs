@@ -114,6 +114,32 @@ fn types_two_small_results_with_a_register_each() {
     );
 }
 
+/// llc flattens the aggregate first: an array of two, or a struct that
+/// nests the second scalar, comes back in two registers too.
+#[test]
+fn types_two_nested_results_with_a_register_each() {
+    for ret in ["[2 x i32]", "{ [2 x i32] }", "{ i32, { i32 } }"] {
+        let nested = OPTIMIZED.replace(
+            "define internal fastcc { i64, i64 } @main.divmod",
+            &format!("define internal fastcc {ret} @main.divmod"),
+        );
+        let ir = return_slots(&nested).unwrap();
+        let (r, _) = signature(&ir, "!24");
+        let s = node(&ir, &r);
+        assert!(
+            s.starts_with("!DICompositeType(tag: DW_TAG_structure_type, size: 128, align: 64"),
+            "{ret}: {s}"
+        );
+        let members = elements(&ir, &s);
+        assert_eq!(members.len(), 2, "{ret}");
+        assert!(
+            members[1].ends_with("size: 32, align: 32, offset: 64)"),
+            "{ret}: {}",
+            members[1]
+        );
+    }
+}
+
 #[test]
 fn gives_each_return_type_its_own_subroutine_type() {
     let ir = return_slots(OPTIMIZED).unwrap();

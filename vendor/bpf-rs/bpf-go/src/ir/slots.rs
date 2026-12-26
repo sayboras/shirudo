@@ -39,20 +39,30 @@ enum Ty {
     Registers(Vec<Ty>),
 }
 
-/// The return type as the verifier must see it. llc returns a struct of
-/// two scalars in two registers whatever their size, so `{ i32, i32 }`
-/// takes 16 bytes and not the 8 of its layout.
+/// The return type as the verifier must see it. llc returns an
+/// aggregate of two scalars in two registers whatever their size or
+/// nesting, so `{ i32, i32 }`, `[2 x i32]` and `{ i32, { i32 } }` take 16
+/// bytes and not the 8 of their layout.
 fn in_registers(ty: Ty) -> Ty {
+    let mut leaves = Vec::new();
+    if matches!(ty, Ty::Struct(_) | Ty::Array(..)) && scalars(&ty, &mut leaves) && leaves.len() == 2
+    {
+        return Ty::Registers(leaves);
+    }
+    ty
+}
+
+/// Push the scalars `ty` flattens to onto `out`; false once there are
+/// more than two, or one llc would not return in a register.
+fn scalars(ty: &Ty, out: &mut Vec<Ty>) -> bool {
     match ty {
-        Ty::Struct(elems)
-            if elems.len() == 2
-                && elems
-                    .iter()
-                    .all(|e| matches!(e, Ty::Int(1..=64) | Ty::Ptr | Ty::Float | Ty::Double)) =>
-        {
-            Ty::Registers(elems)
+        Ty::Int(1..=64) | Ty::Ptr | Ty::Float | Ty::Double => {
+            out.push(ty.clone());
+            out.len() <= 2
         }
-        ty => ty,
+        Ty::Struct(elems) => elems.iter().all(|e| scalars(e, out)),
+        Ty::Array(n, e) => *n <= 2 && (0..*n).all(|_| scalars(e, out)),
+        _ => false,
     }
 }
 
