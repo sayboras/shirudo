@@ -331,7 +331,7 @@ unit tests offline with the pinned Rust toolchain.
        signed upatch, beside the input or under ``-o``, ``--name`` and
        ``--emit-artifacts``, and two builds of one source give the same
        object. A TinyGo of another version, one whose version only
-       starts with the pinned one, one with a newer LLVM than ``llc`` and
+       starts with the pinned one, one with a newer LLVM than ``llvm-link`` and
        a TinyGo that fails are refused, and ``tinygo version`` runs
        without the caller's environment. No build leaves its
        ``/tmp/shirudo-go-*`` work directory, not even one whose driver a

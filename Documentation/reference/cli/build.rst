@@ -440,7 +440,8 @@ Exit status
        is missing or fails. Go input also fails if TinyGo, Go,
        ``bpf-go-build``, clang, ``llvm-link``, ``opt`` or ``llc`` is
        missing or fails, if TinyGo is not the pinned version or uses a
-       newer LLVM than ``llc``, or if the Go library has no ``go.mod``.
+       newer LLVM than ``llvm-link`` or ``opt``, or if the Go library has
+       no ``go.mod``.
    * - 2
      - A usage error: an unknown option or one given twice, a value
        missing or empty, a second input, an input that is not
