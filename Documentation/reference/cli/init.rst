@@ -142,17 +142,53 @@ Pre-flight checks
    * - ``embedded_loader``
      - The enforcement BPF objects embedded in the binary are present.
    * - ``tpm2_reachable``
-     - A TPM answers on the configured TCTI.
+     - ``/dev/tpmrm0`` is readable and writable, or the settings name a
+       TCTI. The check sends the TPM no command.
+   * - ``tpm2_key_templates``
+     - The TPM supports the algorithms of every key shirudo creates on
+       it. See :ref:`init-tpm-templates`.
 
 The checklist prints a check as ``OK``, ``FAIL`` with its reason, or
-``NOTE`` when it could not run because an earlier one failed, such as
-the certificate checks without a readable certificate, and ends with
+``NOTE`` when it could not run, such as the certificate checks without a
+readable certificate or the template check without a TPM, and ends with
 ``Verdict: OK`` or ``Verdict: FAIL``. It names each check by what
 passing means, "the BPF LSM is active"; ``--json`` by the name in the
 table.
 
 ``--check-only`` changes no persistent or enforcement state. It reads the
 TPM and probes the keyring as described.
+
+.. _init-tpm-templates:
+
+TPM key templates
+~~~~~~~~~~~~~~~~~
+
+``tpm2_key_templates`` sends the TPM one ``TPM2_TestParms`` command for
+each key template shirudo creates a key from:
+
+- the NV writer, which authorizes each write to the measurement register;
+- the session key, which salts the TPM sessions;
+- the attestation key, which signs the evidence;
+- the endorsement key ``attest`` uses: the P-384 one, or the RSA-2048 one
+  when the TPM holds only an RSA endorsement certificate.
+
+The check fails when the TPM refuses a template, and names each refused
+template with its algorithms and the TPM's response code:
+
+.. code-block:: none
+
+   FAIL  the TPM supports the algorithms of every key shirudo creates: the TPM refused: NV writer, RSA-3072 with RSASSA and SHA-256 (rc=0x000001c4)
+
+``init`` then exits before it creates a key or an NV index on the TPM.
+When the TPM cannot be opened or does not run the command, the check
+prints ``NOTE`` with ``not checked`` and the reason. The note does not
+show that the TPM supports the keys.
+
+``TPM2_TestParms`` sees only the algorithm parameters. The check does not
+cover the object attributes of a template, an owner or endorsement
+hierarchy that has an authorization value, or the state of the NV
+storage, so creating a key or the register can still fail after it
+passes. The check creates no key, NV index or session.
 
 Options
 -------
@@ -218,7 +254,7 @@ Run the pre-flight checks on a target:
 .. code-block:: console
 
    target# shirudo init --check-only
-   Pre-flight checks (13):
+   Pre-flight checks (14):
      OK    the authenticated image settings load
      OK    init runs as root
      OK    the BPF LSM is active
@@ -232,6 +268,7 @@ Run the pre-flight checks on a target:
      OK    the kernel has keyrings and a .bpf keyring
      OK    the embedded enforcement objects are present
      OK    a TPM 2.0 answers: TCTI from the config: device:/dev/tpmrm0
+     OK    the TPM supports the algorithms of every key shirudo creates
    Verdict:               OK
 
 Related

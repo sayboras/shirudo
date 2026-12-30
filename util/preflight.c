@@ -32,6 +32,7 @@
 #include "malloc.h"
 #include "paths.h"
 #include "preflight.h"
+#include "tpm.h"
 
 #ifndef KEY_SPEC_USER_KEYRING
 #define KEY_SPEC_USER_KEYRING	(-4)
@@ -59,6 +60,7 @@ static const char *const check_text[PRE__MAX] = {
 	[PRE_KEYRING]		= "the kernel has keyrings and a .bpf keyring",
 	[PRE_EMBEDDED_LOADER]	= "the embedded enforcement objects are present",
 	[PRE_TPM]		= "a TPM 2.0 answers",
+	[PRE_TPM_KEYS]		= "the TPM supports the algorithms of every key shirudo creates",
 };
 
 static struct preflight_check *
@@ -470,6 +472,49 @@ static void check_tpm(struct preflight_result *r)
 		     strerror(errno));
 }
 
+static int refusals_text(const struct tpm_refusal *refused, int n,
+			 char *buf, size_t size)
+{
+	size_t len = 0;
+	int i, ret;
+
+	for (i = 0; i < n; i++) {
+		ret = strsprintf(buf + len, size - len,
+				 "%s%s, %s (rc=0x%08x)", i ? "; " : "",
+				 refused[i].key, refused[i].algorithm,
+				 refused[i].rc);
+		if (ret < 0)
+			return ret;
+		len += ret;
+	}
+	return 0;
+}
+
+static void check_tpm_keys(struct preflight_result *r)
+{
+	struct preflight_check *c =
+		next_slot(r, PRE_TPM_KEYS, "tpm2_key_templates");
+	struct tpm_refusal refused[TPM_KEY_TEMPLATES];
+	char text[PREFLIGHT_DETAIL_MAX];
+	struct tpm *tpm;
+	int ret;
+
+	if (tpm_open_sessionless(&tpm)) {
+		skip(c, "not checked, the TPM cannot be opened");
+		return;
+	}
+	ret = tpm_test_key_templates(tpm, refused);
+	tpm_close(tpm);
+	if (!ret)
+		pass(c);
+	else if (ret < 0)
+		skip(c, "not checked, TPM2_TestParms failed");
+	else if (refusals_text(refused, ret, text, sizeof(text)))
+		fail(r, c, "the TPM refused %d key templates", ret);
+	else
+		fail(r, c, "the TPM refused: %s", text);
+}
+
 void preflight_run(struct preflight_result *out, int settings_err)
 {
 	memset(out, 0, sizeof(*out));
@@ -485,4 +530,5 @@ void preflight_run(struct preflight_result *out, int settings_err)
 	check_keyring(out);
 	check_embedded_loader(out);
 	check_tpm(out);
+	check_tpm_keys(out);
 }

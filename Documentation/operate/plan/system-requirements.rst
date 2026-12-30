@@ -278,7 +278,8 @@ that the tests use.
      - The ``sha256`` hash trees of the runtime and config images.
    * - ``CONFIG_TCG_TPM`` and a TPM driver (``CONFIG_TCG_TIS``,
        ``CONFIG_TCG_CRB`` or the platform's)
-     - ``/dev/tpmrm0``. Pre-flight check ``tpm2_reachable``.
+     - ``/dev/tpmrm0``. Pre-flight checks ``tpm2_reachable`` and
+       ``tpm2_key_templates``.
    * - ``CONFIG_BLK_DEV_DM``, ``CONFIG_DM_VERITY``
      - The runtime and config images are mapped as dm-verity devices:
        verity format 1, SHA-256, 4096-byte blocks.
@@ -507,14 +508,18 @@ Pre-flight checks
      - The binary carries its two embedded BPF objects.
    * - ``tpm2_reachable``
      - ``/dev/tpmrm0`` is readable and writable, or ``tpm.tcti`` names a
-       TCTI.
+       TCTI. The check sends the TPM no command.
+   * - ``tpm2_key_templates``
+     - ``TPM2_TestParms`` accepts the algorithm parameters of the NV
+       writer, the session key, the attestation key and the endorsement
+       key. :ref:`init-tpm-templates` says what the check cannot see.
 
 Run the checks as root on a target:
 
 .. code-block:: console
 
    target# shirudo init --check-only
-   Pre-flight checks (13):
+   Pre-flight checks (14):
      OK    the authenticated image settings load
      OK    init runs as root
      OK    the BPF LSM is active
@@ -528,6 +533,7 @@ Run the checks as root on a target:
      OK    the kernel has keyrings and a .bpf keyring
      OK    the embedded enforcement objects are present
      OK    a TPM 2.0 answers: TCTI from the config: device:/dev/tpmrm0
+     OK    the TPM supports the algorithms of every key shirudo creates
    Verdict:               OK
 
 A failed check prints ``FAIL`` and its reason, and the command exits 1

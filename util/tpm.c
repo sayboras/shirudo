@@ -110,22 +110,16 @@ int tpm_tcti(char *buf, size_t size)
 }
 
 /* libtss2 debug logs can expose session keys, even during bootstrap. */
-static int open_tpm(struct tpm **out, bool quiet)
+static int connect_tpm(struct tpm **out, bool quiet)
 {
 	char tcti[TPM_TCTI_MAX];
-	int active, err;
 	struct tpm *t;
 	TSS2_RC ret;
+	int err;
 
-	active = enforcement_active();
-	if (active < 0) {
-		pr_err("tpm: cannot determine enforcement state: %s", strerror(-active));
-		return active;
-	}
 	if (setenv("TSS2_LOG", "all+none", 1) || unsetenv("TSS2_LOGFILE")) {
-		err = -errno;
-		pr_err("tpm: cannot disable library logging: %s", strerror(-err));
-		return err;
+		pr_err("tpm: cannot disable library logging: %s", strerror(ENOMEM));
+		return -ENOMEM;
 	}
 
 	err = tpm_tcti(tcti, sizeof(tcti));
@@ -159,6 +153,23 @@ static int open_tpm(struct tpm **out, bool quiet)
 		xfree(t, sizeof(*t));
 		return -EIO;
 	}
+	*out = t;
+	return 0;
+}
+
+static int open_tpm(struct tpm **out, bool quiet)
+{
+	struct tpm *t;
+	int active, err;
+
+	active = enforcement_active();
+	if (active < 0) {
+		pr_err("tpm: cannot determine enforcement state: %s", strerror(-active));
+		return active;
+	}
+	err = connect_tpm(&t, quiet);
+	if (err)
+		return err;
 	err = session_setup(t, active);
 	if (err) {
 		tpm_close(t);
@@ -176,6 +187,11 @@ int tpm_open(struct tpm **out)
 int tpm_open_quiet(struct tpm **out)
 {
 	return open_tpm(out, true);
+}
+
+int tpm_open_sessionless(struct tpm **out)
+{
+	return connect_tpm(out, true);
 }
 
 void tpm_close(struct tpm *t)
@@ -437,6 +453,11 @@ int tpm_reset_count(struct tpm *t, __u32 *out)
 	*out = info->clockInfo.resetCount;
 	Esys_Free(info);
 	return 0;
+}
+
+static ESYS_TR auth_session(const struct tpm *t)
+{
+	return t->session == ESYS_TR_NONE ? ESYS_TR_PASSWORD : t->session;
 }
 
 static int nv_handle(struct tpm *t, __u32 index, ESYS_TR *out)
@@ -1211,9 +1232,7 @@ static int endorsement_primary(struct tpm *t,
 
 	memset(key, 0, sizeof(*key));
 	ret = Esys_CreatePrimary(t->esys, ESYS_TR_RH_ENDORSEMENT,
-				 t->session == ESYS_TR_NONE ?
-					 ESYS_TR_PASSWORD : t->session,
-				 ESYS_TR_NONE, ESYS_TR_NONE,
+				 auth_session(t), ESYS_TR_NONE, ESYS_TR_NONE,
 				 &sensitive, in_pub, &outside, &creation_pcr,
 				 &handle, &out_pub, NULL, NULL, NULL);
 	if (ret != TSS2_RC_SUCCESS) {
@@ -1566,7 +1585,7 @@ static int nv_read_all(struct tpm *t, __u32 index, __u8 *out,
 
 		if (want > NV_READ_CHUNK)
 			want = NV_READ_CHUNK;
-		ret = Esys_NV_Read(t->esys, nv, nv, t->session,
+		ret = Esys_NV_Read(t->esys, nv, nv, auth_session(t),
 				   ESYS_TR_NONE, ESYS_TR_NONE, (UINT16)want,
 				   (UINT16)off, &data);
 		if (ret != TSS2_RC_SUCCESS) {
@@ -1599,4 +1618,116 @@ int tpm_ek_certificate(struct tpm *t, __u8 *out, size_t cap, size_t *len,
 		*rsa = err == 0;
 	}
 	return err;
+}
+
+static const char *alg_name(TPM2_ALG_ID alg)
+{
+	switch (alg) {
+	case TPM2_ALG_SHA256:
+		return "SHA-256";
+	case TPM2_ALG_SHA384:
+		return "SHA-384";
+	case TPM2_ALG_RSASSA:
+		return "RSASSA";
+	case TPM2_ALG_ECDSA:
+		return "ECDSA";
+	case TPM2_ALG_AES:
+		return "AES";
+	case TPM2_ALG_CFB:
+		return "CFB";
+	default:
+		return "?";
+	}
+}
+
+/* symmetric and scheme lead the parameters of RSA and ECC keys alike. */
+static int describe_parameters(const TPMT_PUBLIC *pub, char *buf, size_t size)
+{
+	const TPMS_ASYM_PARMS *p = &pub->parameters.asymDetail;
+	const TPMT_SYM_DEF_OBJECT *sym = &p->symmetric;
+	char key[16], use[24];
+	int n;
+
+	if (pub->type == TPM2_ALG_RSA)
+		n = strsprintf(key, sizeof(key), "RSA-%u",
+			       pub->parameters.rsaDetail.keyBits);
+	else
+		n = strsprintf(key, sizeof(key), "ECC %s",
+			       pub->parameters.eccDetail.curveID ==
+			       TPM2_ECC_NIST_P384 ? "P-384" : "?");
+	if (n < 0)
+		return n;
+	if (sym->algorithm != TPM2_ALG_NULL)
+		n = strsprintf(use, sizeof(use), "%s-%u-%s",
+			       alg_name(sym->algorithm), sym->keyBits.sym,
+			       alg_name(sym->mode.sym));
+	else
+		n = strsprintf(use, sizeof(use), "%s and %s",
+			       alg_name(p->scheme.scheme),
+			       alg_name(p->scheme.details.anySig.hashAlg));
+	if (n < 0)
+		return n;
+	n = strsprintf(buf, size, "%s with %s", key, use);
+	return min(n, 0);
+}
+
+/* A format-one code faults a parameter; others say nothing about the key. */
+static bool rc_is_refusal(TSS2_RC ret)
+{
+	return !(ret & 0xFFFF0000u) && (ret & TPM2_RC_FMT1);
+}
+
+static bool ek_is_rsa(struct tpm *t)
+{
+	__u8 cert[EK_CERT_MAX];
+	size_t len;
+	bool rsa;
+
+	return !tpm_ek_certificate(t, cert, sizeof(cert), &len, &rsa) && rsa;
+}
+
+int tpm_test_key_templates(struct tpm *t,
+			   struct tpm_refusal refused[TPM_KEY_TEMPLATES])
+{
+	struct {
+		const char	*key;
+		TPMT_PUBLIC	pub;
+	} templates[TPM_KEY_TEMPLATES] = {
+		{ .key = "NV writer" },
+		{ .key = "session key" },
+		{ .key = "attestation key" },
+		{ .key = "endorsement key" },
+	};
+	int n = 0, err = 0;
+	size_t i;
+
+	writer_template(&templates[0].pub);
+	session_key_template(&templates[1].pub);
+	ak_template(&templates[2].pub);
+	ek_template(&templates[3].pub, ek_is_rsa(t));
+
+	for (i = 0; i < ARRAY_SIZE(templates); i++) {
+		const TPMT_PUBLIC *pub = &templates[i].pub;
+		TPMT_PUBLIC_PARMS parms = {
+			.type = pub->type,
+			.parameters = pub->parameters,
+		};
+		TSS2_RC ret;
+
+		ret = Esys_TestParms(t->esys, ESYS_TR_NONE, ESYS_TR_NONE,
+				     ESYS_TR_NONE, &parms);
+		if (ret == TSS2_RC_SUCCESS)
+			continue;
+		if (!rc_is_refusal(ret)) {
+			err = -EIO;
+			continue;
+		}
+		refused[n].key = templates[i].key;
+		refused[n].rc = ret;
+		if (describe_parameters(pub, refused[n].algorithm,
+					sizeof(refused[n].algorithm)))
+			strscpy_literal(refused[n].algorithm, "?");
+		n++;
+	}
+	return n ? n : err;
 }

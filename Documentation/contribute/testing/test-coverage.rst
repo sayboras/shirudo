@@ -659,6 +659,13 @@ unit tests offline with the pinned Rust toolchain.
        its retries and the exit status it does not retry, that it does
        not hold up the boot, and the packages
        that enable it.
+   * - ``t4011-preflight-templates``
+     - The ``tpm2_key_templates`` check of ``init --check-only`` against
+       the libtpms simulator: it passes in text and JSON, is a note
+       without a TPM, and fails on a TPM whose libtpms profile leaves
+       out RSASSA or AES-128, with each refused template and its
+       algorithms named. The two refusals run only with libtpms 0.10 or
+       later.
    * - ``t4101-initrd``
      - The production configuration: ``init`` from the initrd, its
        messages in the journal once, adoption, PCR 11 after the binding,
@@ -2314,7 +2321,7 @@ Coverage by area
        ``t5003``, ``t5010``, ``t5101``. Unit: ``crypto_openssl``,
        ``io``, ``keys``
    * - TPM register
-     - ``t4001``, ``t4003``, ``t4101``, ``t4102``, ``t4103``,
+     - ``t4001``, ``t4003``, ``t4011``, ``t4101``, ``t4102``, ``t4103``,
        ``t6125``, ``t6128``, ``t6143``, ``t6144``. Unit: ``chain``, ``tpm``
    * - Attestation
      - ``t2003``, ``t2005``, ``t4003``, ``t4004``, ``t4008``,

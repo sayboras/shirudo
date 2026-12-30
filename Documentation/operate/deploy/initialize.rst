@@ -197,7 +197,7 @@ Check that init worked
       Dec 17 16:18:25 localhost shirudo[213]: tpm: register bound in the initrd and extended (index 0x01818E00, PCR 9 anchored, 0 upatches in set)
       Dec 17 16:18:25 localhost shirudo[213]: tpm: PCR 11 holds no phase measurement; systemd measures enter-initrd only for a measured UKI boot, so a verifier cannot pin this binding to the initrd by it
       Dec 17 16:18:25 localhost shirudo[213]: init: complete (LSM active, writable state sealed)
-      Dec 17 16:18:25 localhost shirudo[213]: Pre-flight checks (13):
+      Dec 17 16:18:25 localhost shirudo[213]: Pre-flight checks (14):
       ...
       Dec 17 16:18:25 localhost shirudo[213]: Verdict:               OK
       Dec 17 16:18:25 localhost systemd[1]: Finished shirudo-initrd.service - shirudo: bring up the BPF LSM and bind the register from the initrd.
@@ -207,12 +207,12 @@ Check that init worked
       Dec 17 16:18:27 docs-outputs shirudo[410]: init: the LSM is already attached, /run/shirudo/bpffs/lsm_link exists
       Dec 17 16:18:28 docs-outputs shirudo[410]: tpm: register already bound this boot; chain unchanged (index 0x01818E00)
       Dec 17 16:18:28 docs-outputs shirudo[410]: init: complete (LSM active, writable state sealed)
-      Dec 17 16:18:28 docs-outputs shirudo[410]: Pre-flight checks (13):
+      Dec 17 16:18:28 docs-outputs shirudo[410]: Pre-flight checks (14):
       ...
       Dec 17 16:18:28 docs-outputs shirudo[410]: Verdict:               OK
       Dec 17 16:18:28 docs-outputs systemd[1]: Finished shirudo.service - shirudo: bring up the BPF LSM and re-apply signed upatches.
 
-   The journal comes from one boot of the test VM, without the 13 lines
+   The journal comes from one boot of the test VM, without the 14 lines
    of each pre-flight report. A good boot logs these lines:
 
    - The initrd run enrolls the certificates and seals the keyring,
@@ -242,7 +242,7 @@ It changes no persistent or enforcement state:
 .. code-block:: console
 
    target# shirudo init --check-only
-   Pre-flight checks (13):
+   Pre-flight checks (14):
      OK    the authenticated image settings load
      OK    init runs as root
      OK    the BPF LSM is active
@@ -256,6 +256,7 @@ It changes no persistent or enforcement state:
      OK    the kernel has keyrings and a .bpf keyring
      OK    the embedded enforcement objects are present
      OK    a TPM 2.0 answers: TCTI from the config: device:/dev/tpmrm0
+     OK    the TPM supports the algorithms of every key shirudo creates
    Verdict:               OK
 
 :doc:`/reference/cli/init` describes each check.

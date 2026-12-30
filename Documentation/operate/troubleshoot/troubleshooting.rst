@@ -623,7 +623,7 @@ Meaning
    .. code-block:: console
 
       target# shirudo init --check-only
-      Pre-flight checks (13):
+      Pre-flight checks (14):
         OK    the authenticated image settings load
         OK    init runs as root
         OK    the BPF LSM is active
@@ -637,6 +637,7 @@ Meaning
         OK    the kernel has keyrings and a .bpf keyring
         OK    the embedded enforcement objects are present
         OK    a TPM 2.0 answers: TCTI from the config: device:/dev/tpmrm0
+        OK    the TPM supports the algorithms of every key shirudo creates
       Verdict:               OK
 
 Causes
@@ -644,8 +645,9 @@ Causes
    image settings, root, the BPF LSM in the kernel's active LSM list,
    bpffs, the signed-loader ABI, an LSM hook only the kernel project
    patches add, module signatures in a kernel that loads modules, the
-   certificate and its algorithm, the kernel keyring, the embedded loader
-   or the TPM.
+   certificate and its algorithm, the kernel keyring, the embedded loader,
+   the TPM, or an algorithm the TPM lacks for one of shirudo's keys
+   (:ref:`init-tpm-templates`).
 
 Action
    Fix the requirement, see :doc:`/operate/plan/system-requirements`, and
