@@ -10,6 +10,7 @@
 #include <shirudo/upatch.h>
 
 #include "eventlog.h"
+#include "hex.h"
 #include "io.h"
 #include "json.h"
 #include "measured.h"
@@ -472,7 +473,51 @@ static void measured_set_has_room_up_to_its_capacity(void)
 	drop_log();
 }
 
+static void write_init(size_t len)
+{
+	static char writer[2 * 512 + 1], hex[2 * TPM_NAME_LEN + 1];
+	static char text[4096];
+	struct json_emit e = { .buf = text, .cap = sizeof(text) };
+	__u8 key[512], zero[TPM_NAME_LEN] = {};
+
+	ASSERT_TRUE(len <= sizeof(key));
+	memset(key, 0xc1, sizeof(key));
+	hex_encode(key, len, writer);
+	eventlog_record_open(&e, "init", zero);
+	json_kv_int(&e, "pcr", 9);
+	hex_encode(zero, 32, hex);
+	json_kv_string(&e, "pcr_before", hex);
+	json_kv_string(&e, "phase_before", hex);
+	json_kv_string(&e, "anchor_digest", hex);
+	hex_encode(zero, TPM_NAME_LEN, hex);
+	json_kv_string(&e, "nv_name", hex);
+	json_kv_string(&e, "nv_writer_public", writer);
+	json_obj_close(&e);
+	ASSERT_EQ(e.err, 0);
+	text[e.len] = '\n';
+	write_log(text, e.len + 1);
+}
+
+static void an_init_record_holds_a_p384_writer_key(void)
+{
+	static const size_t refused[] = { 0, 48, 95, 97, 256, 384, 512 };
+	struct eventlog_init rec;
+	size_t i;
+
+	use_log();
+	write_init(TPM_WRITER_PUBLIC_LEN);
+	ASSERT_EQ(eventlog_boot_init(&rec), 0);
+	EXPECT_EQ(rec.writer_public[0], 0xc1);
+	EXPECT_EQ(rec.writer_public[TPM_WRITER_PUBLIC_LEN - 1], 0xc1);
+	for (i = 0; i < ARRAY_SIZE(refused); i++) {
+		write_init(refused[i]);
+		EXPECT_EQ(eventlog_boot_init(&rec), -EKEYREJECTED);
+	}
+	drop_log();
+}
+
 static const struct unit_case cases[] = {
+	UNIT_CASE(an_init_record_holds_a_p384_writer_key),
 	UNIT_CASE(measured_set_uses_the_decoded_payload),
 	UNIT_CASE(measured_set_has_room_up_to_its_capacity),
 	UNIT_CASE(unfinished_append_is_no_record),

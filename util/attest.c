@@ -567,7 +567,8 @@ struct signed_fields {
 
 struct parse {
 	struct signed_fields quote, reg, reg_after, nvpcr, nvpcr_after;
-	char		writer_public_hex[2 * TPM_WRITER_PUBLIC_LEN + 1];
+	/* Longer than a P-384 key, to tell a key of another type. */
+	char		writer_public_hex[2 * TPM_PUBLIC_MAX + 1];
 	char nvpcr_name_hex[69];
 	char		nonce_hex[2 * ATTEST_NONCE_MAX + 1];
 	__s64		pcr_mask;
@@ -683,10 +684,11 @@ static int on_record(void *ctx)
 			       TPM_NAME_LEN) ||
 		    hex_decode(p->anchor_digest_hex, in->anchor_digest,
 			       32) ||
-		    hex_decode(p->chain_hex, in->chain, 32) ||
-		    hex_decode(p->writer_public_hex, in->writer_public,
-			       sizeof(in->writer_public)))
+		    hex_decode(p->chain_hex, in->chain, 32))
 			return -EINVAL;
+		if (hex_decode(p->writer_public_hex, in->writer_public,
+			       sizeof(in->writer_public)))
+			return -EKEYREJECTED;
 		memcpy(in->digest, r->digest, 32);
 		in->pcr = (__u32)p->rec_pcr;
 		in->phase_pcr = (__u32)p->rec_phase_pcr;
@@ -1085,6 +1087,11 @@ static int evidence_parse(struct verify *v, const char *evidence, size_t len)
 	p->rec_phase_pcr = -1;
 	p->rec_reset = -1;
 	ret = json_parse(evidence, len, top, ARRAY_SIZE(top));
+	if (ret == -EKEYREJECTED) {
+		say(&v->rep, false, "register: the init record's writer key is not the P-384 public key expected, %d hex digits",
+		    2 * TPM_WRITER_PUBLIC_LEN);
+		return ret;
+	}
 	if (ret || !top[0].seen || !top[1].seen || !top[2].seen ||
 	    !top[3].seen || !top[4].seen || !top[5].seen ||
 	    !top[6].seen)

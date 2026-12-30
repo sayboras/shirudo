@@ -403,10 +403,13 @@ static void a_refused_template_is_named_with_its_algorithm(void)
 
 	parms_tpm.refused_scheme = TPM2_ALG_ECDSA;
 	parms_tpm.refusal = TPM2_RC_SCHEME | TPM2_RC_P | TPM2_RC_1;
-	ASSERT_EQ(test_templates(refused), 1);
-	EXPECT_STREQ(refused[0].key, "attestation key");
+	ASSERT_EQ(test_templates(refused), 2);
+	EXPECT_STREQ(refused[0].key, "NV writer");
 	EXPECT_STREQ(refused[0].algorithm, "ECC P-384 with ECDSA and SHA-384");
 	EXPECT_UEQ(refused[0].rc, parms_tpm.refusal);
+	EXPECT_STREQ(refused[1].key, "attestation key");
+	EXPECT_STREQ(refused[1].algorithm, "ECC P-384 with ECDSA and SHA-384");
+	EXPECT_UEQ(refused[1].rc, parms_tpm.refusal);
 	EXPECT_UEQ(parms_tpm.commands, TPM_KEY_TEMPLATES);
 }
 
@@ -461,8 +464,9 @@ static void a_refusal_outweighs_a_template_without_an_answer(void)
 	parms_tpm.refused_scheme = TPM2_ALG_ECDSA;
 	parms_tpm.refusal = TPM2_RC_SCHEME | TPM2_RC_P | TPM2_RC_1;
 	parms_tpm.rc = TSS2_TCTI_RC_IO_ERROR;
-	ASSERT_EQ(test_templates(refused), 1);
-	EXPECT_STREQ(refused[0].key, "attestation key");
+	ASSERT_EQ(test_templates(refused), 2);
+	EXPECT_STREQ(refused[0].key, "NV writer");
+	EXPECT_STREQ(refused[1].key, "attestation key");
 }
 
 static const struct unit_case cases[] = {

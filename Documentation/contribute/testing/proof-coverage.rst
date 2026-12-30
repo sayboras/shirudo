@@ -1151,8 +1151,9 @@ Attestation, event logs and TPM
        name has a public area of 4 bytes or more; an endorsement key's
        name is 34 bytes of SHA-256 or 50 of SHA-384, as its public area
        says; a writer's authorization takes a nonce of 1 to 64 bytes and
-       hashes its exact preimage; the PCR selection encodes its mask;
-       register policy phases run in order and stop at the first error
+       hashes its exact preimage with SHA-384; the PCR selection encodes
+       its mask; register policy phases run in order and stop at the
+       first error
    * - ``tpm-kdf``
      - ``tpm_kdfa()``, ``tpm_kdfe()``, ``tpm_credential_protect()``
      - Every hash and AES key size, labels up to 66 bytes, outputs up to

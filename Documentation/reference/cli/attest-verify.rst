@@ -60,6 +60,8 @@ checks the following:
   retaining its certified value across the quote
 - the config root history against the quoted config PCR, and with
   ``--expect-config-root`` the approved root
+- the init record's NV writer key, which has to have the length of a
+  P-384 public key
 - the register's public area against the recorded PCR 9 and 11 binding,
   the init record of this TPM reset, the eventlog replay to the certified
   value and the anchor in PCR 9

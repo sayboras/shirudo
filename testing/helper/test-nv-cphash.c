@@ -57,32 +57,38 @@ out:
 }
 
 static int sign_digest(ESYS_CONTEXT *esys, ESYS_TR writer,
-		       const __u8 digest[32],
+		       const __u8 digest[TPM_SHA384_LEN],
 		       __u8 signature[TPM_WRITER_SIGNATURE_LEN])
 {
 	TPMT_TK_HASHCHECK validation = {
 		.tag = TPM2_ST_HASHCHECK,
 		.hierarchy = TPM2_RH_NULL,
 	};
-	TPMT_SIG_SCHEME scheme = { .scheme = TPM2_ALG_RSASSA };
+	TPMT_SIG_SCHEME scheme = { .scheme = TPM2_ALG_ECDSA };
 	TPMT_SIGNATURE *signed_digest = NULL;
-	TPM2B_DIGEST input = { .size = 32 };
+	TPM2B_DIGEST input = { .size = TPM_SHA384_LEN };
+	const TPMS_SIGNATURE_ECDSA *ecdsa;
 	int ret = 1;
 
-	scheme.details.rsassa.hashAlg = TPM2_ALG_SHA256;
+	scheme.details.ecdsa.hashAlg = TPM2_ALG_SHA384;
 	memcpy(input.buffer, digest, input.size);
 	if (tpm_failed(Esys_Sign(esys, writer, ESYS_TR_PASSWORD,
 				 ESYS_TR_NONE, ESYS_TR_NONE, &input,
 				 &scheme, &validation, &signed_digest), "Sign"))
 		goto out;
-	if (!signed_digest || signed_digest->sigAlg != TPM2_ALG_RSASSA ||
-	    signed_digest->signature.rsassa.hash != TPM2_ALG_SHA256 ||
-	    signed_digest->signature.rsassa.sig.size != TPM_WRITER_SIGNATURE_LEN) {
+	ecdsa = signed_digest ? &signed_digest->signature.ecdsa : NULL;
+	if (!ecdsa || signed_digest->sigAlg != TPM2_ALG_ECDSA ||
+	    ecdsa->hash != TPM2_ALG_SHA384 ||
+	    ecdsa->signatureR.size > TPM_P384_BYTES ||
+	    ecdsa->signatureS.size > TPM_P384_BYTES) {
 		fprintf(stderr, "Sign returned an unexpected signature\n");
 		goto out;
 	}
-	memcpy(signature, signed_digest->signature.rsassa.sig.buffer,
-	       TPM_WRITER_SIGNATURE_LEN);
+	memset(signature, 0, TPM_WRITER_SIGNATURE_LEN);
+	memcpy(signature + TPM_P384_BYTES - ecdsa->signatureR.size,
+	       ecdsa->signatureR.buffer, ecdsa->signatureR.size);
+	memcpy(signature + TPM_WRITER_SIGNATURE_LEN - ecdsa->signatureS.size,
+	       ecdsa->signatureS.buffer, ecdsa->signatureS.size);
 	ret = 0;
 out:
 	Esys_Free(signed_digest);

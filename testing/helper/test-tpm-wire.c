@@ -78,11 +78,13 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	if (strcmp(argv[1], "writer-auth") == 0 && argc == 4) {
+		__u8 hash[TPM_SHA384_LEN];
+
 		if (gethex(argv[2], buf, 64, &len) ||
 		    hex_decode(argv[3], a, 32) ||
-		    tpm_writer_auth_hash(buf, len, a, out))
+		    tpm_writer_auth_hash(buf, len, a, hash))
 			return 2;
-		puthex(out, 32);
+		puthex(hash, sizeof(hash));
 		return 0;
 	}
 	if (strcmp(argv[1], "command-code") == 0 && argc == 4) {

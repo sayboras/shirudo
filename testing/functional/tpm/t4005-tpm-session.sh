@@ -9,8 +9,8 @@ cd "$(dirname "$0")/../.."
 WORK=$(mktemp -d) || exit 1
 cleanup() {
 	for mode in unsalted-control nv-extend nv-replay pcr-extend nv-read \
-		    pcr-read clock policy-digest identity evidence keys \
-		    challenge; do
+		    pcr-read clock policy-digest identity writes evidence \
+		    keys challenge; do
 		rm -f "$WORK/$mode/permanent" "$WORK/$mode/volatile" "$WORK/$mode/NVChip"
 		rmdir "$WORK/$mode"
 	done
@@ -27,6 +27,12 @@ for mode in unsalted-control nv-extend nv-replay pcr-extend nv-read \
 		./helper/test-tpm-session "$mode"
 	'
 done
+
+# One r or s in 128 starts with a zero byte, and so does one x or y.
+test_expect_success 'every write by the P-384 writer extends the register, and every writer has a whole key' '
+	SHIRUDO_TPM_TCTI="cmd:exec $(pwd)/helper/tpmsim-cmd $WORK/writes" \
+		./helper/test-tpm-session writes
+'
 
 test_expect_success 'attest fails on an eventlog it cannot read to the end' '
 	SHIRUDO_TPM_TCTI="cmd:exec $(pwd)/helper/tpmsim-cmd $WORK/evidence" \

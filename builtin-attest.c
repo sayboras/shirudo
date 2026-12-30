@@ -207,7 +207,7 @@ static const struct opt_spec predict_opts[] = {
 	[PREDICT_JSON] = { "--json", 0, 0, NULL,
 		"print one JSON document" },
 	[PREDICT_WRITER_PUBLIC] = { "--writer-public", 0, 0, "<hex>",
-		"init record's 384-byte RSA modulus (with --bind-pcr)" },
+		"init record's P-384 writer key, 192 hex digits (with --bind-pcr)" },
 };
 
 static const struct help_section attest_help_sections[] = {
@@ -502,7 +502,8 @@ static int predict_parse(struct predict *pr, int argc, const char **argv,
 		case PREDICT_WRITER_PUBLIC:
 			if (hex_decode(p.value, pr->writer_public,
 				       sizeof(pr->writer_public))) {
-				opt_usage(&p, "invalid RSA-3072 --writer-public");
+				opt_usage(&p, "--writer-public takes a P-384 writer key, %d hex digits",
+					  2 * TPM_WRITER_PUBLIC_LEN);
 				return EXIT_USAGE;
 			}
 			pr->have_writer = true;

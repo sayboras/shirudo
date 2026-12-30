@@ -26,6 +26,7 @@
 #define ON_P384		"  OK    endorsement key: on P-384\n"
 #define NOTED_RSA	"  NOTE  endorsement key: on RSA-2048, not on P-384 (--require-p384-ek)\n"
 #define FAILED_RSA	"  FAIL  endorsement key: on RSA-2048, not on P-384\n"
+#define FAILED_WRITER	"  FAIL  register: the init record's writer key is not the P-384 public key expected, 192 hex digits\n"
 
 static void pcrs_are_a_list_up_to_23(void)
 {
@@ -182,6 +183,73 @@ static void verify_passes_an_endorsement_key_on_p384(void)
 	ASSERT_EQ(attest_verify(doc, len, &expect, report, sizeof(report)), 0);
 	EXPECT_TRUE(str_contains(report, ON_P384));
 	EXPECT_FALSE(str_contains(report, "not on P-384"));
+}
+
+static void every_evidence_seed_verifies(void)
+{
+	static const char *const seeds[] = {
+		"testing/fuzz/corpus/attest/evidence",
+		"testing/fuzz/corpus/attest/evidence-config-history",
+		"testing/fuzz/corpus/attest/evidence-p384-credential",
+		"testing/fuzz/corpus/attest/evidence-rsa-credential",
+		"testing/fuzz/corpus/attest/snapshot",
+		"testing/fuzz/corpus/attest/snapshot-rsa",
+		"testing/fuzz/corpus/attest-report/config-history",
+		"testing/fuzz/corpus/attest-report/evidence",
+		"testing/fuzz/corpus/attest-report/full-report",
+		"testing/fuzz/corpus/attest-report/rsa-credential",
+		"testing/fuzz/corpus/attest-report/snapshot",
+	};
+	char nonce_hex[2 * ATTEST_NONCE_MAX + 1];
+	struct json_field top[] = {
+		{ "nonce", JSON_T_STRING, nonce_hex, sizeof(nonce_hex), 0,
+		  NULL, 0 },
+	};
+	static char report[ATTEST_REPORT_MAX];
+	__u8 nonce[ATTEST_NONCE_MAX];
+	size_t len, i;
+	const char *doc;
+
+	for (i = 0; i < ARRAY_SIZE(seeds); i++) {
+		struct attest_expect expect = { .nonce = nonce };
+
+		doc = read_seed(seeds[i] + strlen("testing/"), seeds[i], &len);
+		ASSERT_EQ(json_parse(doc, len, top, ARRAY_SIZE(top)), 0);
+		ASSERT_EQ(hex_decode_max(nonce_hex, nonce, sizeof(nonce),
+					 &expect.nonce_len), 0);
+		EXPECT_EQ(attest_verify(doc, len, &expect, report,
+					sizeof(report)), 0);
+	}
+}
+
+static void verify_names_the_writer_key_it_expects(void)
+{
+	static const char field[] = "\"nv_writer_public\":\"";
+	static const size_t digits[] = { 0, 96, 190, 194, 512, 768, 1024 };
+	static char report[ATTEST_REPORT_MAX], other[1 << 16];
+	static struct attest_expect expect;
+	size_t len, i, at, rest;
+	const char *doc, *key;
+
+	expect_seed(&expect);
+	doc = read_evidence(&len);
+	key = span_find(doc, len, field);
+	ASSERT_TRUE(key);
+	key += strlen(field);
+	at = (size_t)(key - doc);
+	rest = len - at - 2 * TPM_WRITER_PUBLIC_LEN;
+	ASSERT_TRUE(key[2 * TPM_WRITER_PUBLIC_LEN] == '"');
+	for (i = 0; i < ARRAY_SIZE(digits); i++) {
+		ASSERT_TRUE(at + digits[i] + rest <= sizeof(other));
+		memcpy(other, doc, at);
+		memset(other + at, 'c', digits[i]);
+		memcpy(other + at + digits[i],
+		       key + 2 * TPM_WRITER_PUBLIC_LEN, rest);
+		EXPECT_EQ(attest_verify(other, at + digits[i] + rest, &expect,
+					report, sizeof(report)),
+			  -EKEYREJECTED);
+		EXPECT_STREQ(report, FAILED_WRITER);
+	}
 }
 
 /* The key on RSA-2048 has a 34-byte name. */
@@ -556,6 +624,8 @@ static const struct unit_case cases[] = {
 	UNIT_CASE(pcrs_are_a_list_up_to_23),
 	UNIT_CASE(pcr_value_is_a_pcr_and_an_equals),
 	UNIT_CASE(name_digest_is_a_name_and_64_digits),
+	UNIT_CASE(every_evidence_seed_verifies),
+	UNIT_CASE(verify_names_the_writer_key_it_expects),
 	UNIT_CASE(report_ends_its_last_line_at_any_size),
 	UNIT_CASE(verify_passes_an_endorsement_key_on_p384),
 	UNIT_CASE(verify_notes_an_endorsement_key_on_rsa_or_fails_on_request),

@@ -13,17 +13,28 @@ H=helper/test-tpm-wire
 Z=0000000000000000000000000000000000000000000000000000000000000000
 
 py() { python3 -c "$1"; }
-PUB=$(py 'import struct; print((struct.pack(">HHIHHHHHIH", 1, 11, 0x40072, 0, 16, 20, 11, 3072, 65537, 384) + bytes.fromhex("80" + "00"*382 + "01")).hex())')
-MODULUS=$(py 'print("80" + "00"*382 + "01")')
+# The base point of P-384 (SP 800-186), so that x and y differ.
+X=aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab7
+Y=3617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f
+WRITER=$X$Y
+# type, nameAlg, attributes, policy, symmetric, scheme and its hash, curve, kdf
+PREFIX=$(py 'import struct; print(struct.pack(">HHIHHHHHH", 0x23, 0xb, 0x40072, 0, 0x10, 0x18, 0xc, 4, 0x10).hex())')
+PUB=${PREFIX}0030${X}0030$Y
 
-test_expect_success 'the writer public area fixes RSA-3072, RSASSA and SHA-256' '
-	[ "$(./$H writer-public "$MODULUS")" = "$PUB" ] &&
-	zero=$(py "print(\"00\"*384)") &&
-	even=$(py "print(\"80\" + \"00\"*383)") &&
-	[ "$(./$H writer-public "$zero")" = "$(printf "%s" "$PUB" | cut -c1-48)$zero" ] &&
-	[ "$(./$H writer-public "$even")" = "$(printf "%s" "$PUB" | cut -c1-48)$even" ] &&
+test_expect_success 'the writer public area fixes P-384, ECDSA and SHA-384' '
+	[ "$(./$H writer-public "$WRITER")" = "$PUB" ] &&
+	zero=$(py "print(\"00\"*48)") &&
+	[ "$(./$H writer-public "$zero$zero")" = "${PREFIX}0030${zero}0030$zero" ] &&
+	short=$(py "print(\"00\"*47 + \"01\")") &&
+	[ "$(./$H writer-public "$short$Y")" = "${PREFIX}0030${short}0030$Y" ]
+'
+
+test_expect_success 'a writer public key of another length is refused' '
 	! ./$H writer-public 00 &&
-	! ./$H writer-public "$PUB"
+	! ./$H writer-public "$X" &&
+	! ./$H writer-public "04$WRITER" &&
+	! ./$H writer-public "$PUB" &&
+	! ./$H writer-public "$(py "print(\"c1\"*384)")"
 '
 
 test_expect_success 'PolicyNvWritten(YES) = H(prev || CC || 01)' '
@@ -46,7 +57,7 @@ test_expect_success 'PolicyOR starts from zero and folds both branches' '
 test_expect_success 'PolicySigned binds the writer Name and policy reference' '
 	p=$(py "print(\"12\"*32)") &&
 	want=$(py "import hashlib; name=bytes.fromhex(\"000b\")+hashlib.sha256(bytes.fromhex(\"$PUB\")).digest(); d=hashlib.sha256(bytes.fromhex(\"$p\")+bytes.fromhex(\"00000160\")+name).digest(); print(hashlib.sha256(d+b\"shirudo-nv-writer-v1\").hexdigest())") &&
-	[ "$(./$H policy-signed $p $MODULUS)" = "$want" ]
+	[ "$(./$H policy-signed $p $WRITER)" = "$want" ]
 '
 
 test_expect_success 'PolicyCommandCode folds the authorized command as a u32' '
@@ -66,13 +77,13 @@ digest = hashlib.sha256(digest + bytes.fromhex(\"00000160\") + name).digest()
 digest = hashlib.sha256(digest + b\"shirudo-nv-writer-v1\").digest()
 print(hashlib.sha256(digest + bytes.fromhex(\"0000016c00000136\")).hexdigest())
 ") &&
-	[ "$(./$H register-final $a $b $MODULUS)" = "$want" ] &&
+	[ "$(./$H register-final $a $b $WRITER)" = "$want" ] &&
 	[ "$(./$H or $a $b)" != "$want" ]
 '
 
 test_expect_success 'register policy = OR(written, init) -> Signed -> NV_Extend' '
 	v9=$(py "print(\"cd\"*32)") && v11=$(py "print(\"ef\"*32)") &&
-	out=$(./$H register-policy 0xa00 $v9 $v11 $MODULUS) &&
+	out=$(./$H register-policy 0xa00 $v9 $v11 $WRITER) &&
 	want=$(py "
 import hashlib
 def h(data):
@@ -104,7 +115,7 @@ test_expect_success 'writer authorization covers nonce, zero expiry, cpHash and 
 	cp=$(py "print(\"cd\"*32)") &&
 	for length in 1 32 64; do
 		nonce=$(py "print(\"ab\"*$length)") &&
-		want=$(py "import hashlib; print(hashlib.sha256(bytes.fromhex(\"$nonce\"+\"00000000\"+\"$cp\")+b\"shirudo-nv-writer-v1\").hexdigest())") &&
+		want=$(py "import hashlib; print(hashlib.sha384(bytes.fromhex(\"$nonce\"+\"00000000\"+\"$cp\")+b\"shirudo-nv-writer-v1\").hexdigest())") &&
 		[ "$(./$H writer-auth "$nonce" "$cp")" = "$want" ] || exit 1
 	done &&
 	! ./$H writer-auth "" "$cp"

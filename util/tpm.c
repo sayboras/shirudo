@@ -218,7 +218,7 @@ int tpm_nv_set_writer(struct tpm *t,
 		      const __u8 seed[TPM_DIGEST_LEN],
 		      const __u8 public[TPM_WRITER_PUBLIC_LEN])
 {
-	if (!t || !seed || !public || !(public[0] & 0x80)) {
+	if (!t || !seed || !public || !tpm_writer_present(public)) {
 		pr_err("tpm: NV writer identity is required");
 		return -EACCES;
 	}
@@ -683,21 +683,37 @@ int tpm_writer_prepare(struct tpm *t, ESYS_TR session,
 
 static void writer_template(TPMT_PUBLIC *pub)
 {
-	TPMS_RSA_PARMS *p = &pub->parameters.rsaDetail;
+	TPMS_ECC_PARMS *p = &pub->parameters.eccDetail;
 
-	pub->type = TPM2_ALG_RSA;
+	pub->type = TPM2_ALG_ECC;
 	pub->nameAlg = TPM2_ALG_SHA256;
 	pub->objectAttributes = TPM_WRITER_ATTRS;
 	p->symmetric.algorithm = TPM2_ALG_NULL;
-	p->scheme.scheme = TPM2_ALG_RSASSA;
-	p->scheme.details.rsassa.hashAlg = TPM2_ALG_SHA256;
-	p->keyBits = 3072;
-	p->exponent = 65537;
+	p->scheme.scheme = TPM2_ALG_ECDSA;
+	p->scheme.details.ecdsa.hashAlg = TPM2_ALG_SHA384;
+	p->curveID = TPM2_ECC_NIST_P384;
+	p->kdf.scheme = TPM2_ALG_NULL;
+}
+
+static bool is_writer(const TPMT_PUBLIC *pub)
+{
+	const TPMS_ECC_PARMS *p = &pub->parameters.eccDetail;
+
+	return pub->type == TPM2_ALG_ECC && pub->nameAlg == TPM2_ALG_SHA256 &&
+	       pub->objectAttributes == TPM_WRITER_ATTRS &&
+	       !pub->authPolicy.size &&
+	       p->symmetric.algorithm == TPM2_ALG_NULL &&
+	       p->scheme.scheme == TPM2_ALG_ECDSA &&
+	       p->scheme.details.ecdsa.hashAlg == TPM2_ALG_SHA384 &&
+	       p->curveID == TPM2_ECC_NIST_P384 &&
+	       p->kdf.scheme == TPM2_ALG_NULL &&
+	       pub->unique.ecc.x.size == TPM_P384_BYTES &&
+	       pub->unique.ecc.y.size == TPM_P384_BYTES;
 }
 
 /*
  * The salt varies the owner primary each boot. The TPM's owner seed
- * reproduces that key after a reset, while the frozen modulus refuses
+ * reproduces that key after a reset, while the frozen public key refuses
  * a replacement made under a different owner seed.
  */
 static int tpm_writer_primary(struct tpm *t,
@@ -722,8 +738,8 @@ static int tpm_writer_primary(struct tpm *t,
 	*key = ESYS_TR_NONE;
 	p = &in_pub.publicArea;
 	writer_template(p);
-	p->unique.rsa.size = TPM_DIGEST_LEN;
-	memcpy(p->unique.rsa.buffer, seed, TPM_DIGEST_LEN);
+	p->unique.ecc.x.size = TPM_DIGEST_LEN;
+	memcpy(p->unique.ecc.x.buffer, seed, TPM_DIGEST_LEN);
 
 	err = config_load(&cfg);
 	if (!err)
@@ -746,19 +762,12 @@ static int tpm_writer_primary(struct tpm *t,
 		goto out;
 	}
 	p = &out_pub->publicArea;
-	if (p->type != TPM2_ALG_RSA || p->nameAlg != TPM2_ALG_SHA256 ||
-	    p->objectAttributes != TPM_WRITER_ATTRS ||
-	    p->authPolicy.size ||
-	    p->parameters.rsaDetail.symmetric.algorithm != TPM2_ALG_NULL ||
-	    p->parameters.rsaDetail.scheme.scheme != TPM2_ALG_RSASSA ||
-	    p->parameters.rsaDetail.scheme.details.rsassa.hashAlg != TPM2_ALG_SHA256 ||
-	    p->parameters.rsaDetail.keyBits != 3072 ||
-	    p->parameters.rsaDetail.exponent != 65537 ||
-	    p->unique.rsa.size != TPM_WRITER_PUBLIC_LEN) {
+	if (!is_writer(p)) {
 		err = -EPROTO;
 		goto out;
 	}
-	memcpy(public, p->unique.rsa.buffer, TPM_WRITER_PUBLIC_LEN);
+	memcpy(public, p->unique.ecc.x.buffer, TPM_P384_BYTES);
+	memcpy(public + TPM_P384_BYTES, p->unique.ecc.y.buffer, TPM_P384_BYTES);
 	if (expected && memcmp(public, expected, TPM_WRITER_PUBLIC_LEN)) {
 		err = -EKEYREJECTED;
 		goto out;
@@ -807,36 +816,50 @@ int tpm_writer_create(struct tpm *t,
 	return err;
 }
 
+/* r or s at the size of the curve: a TPM may leave out leading zeros. */
+static int signature_half(const TPM2B_ECC_PARAMETER *in,
+			  __u8 out[TPM_P384_BYTES])
+{
+	if (in->size > TPM_P384_BYTES)
+		return -EPROTO;
+	memset(out, 0, TPM_P384_BYTES - in->size);
+	memcpy(out + TPM_P384_BYTES - in->size, in->buffer, in->size);
+	return 0;
+}
+
 static int tpm_writer_sign(struct tpm *t, ESYS_TR key,
-			   const __u8 hash[TPM_DIGEST_LEN],
+			   const __u8 hash[TPM_SHA384_LEN],
 			   __u8 out[TPM_WRITER_SIGNATURE_LEN])
 {
 	TPMT_TK_HASHCHECK validation = {
 		.tag = TPM2_ST_HASHCHECK,
 		.hierarchy = TPM2_RH_NULL,
 	};
-	TPMT_SIG_SCHEME scheme = { .scheme = TPM2_ALG_RSASSA };
+	TPMT_SIG_SCHEME scheme = { .scheme = TPM2_ALG_ECDSA };
 	TPMT_SIGNATURE *signature = NULL;
+	const TPMS_SIGNATURE_ECDSA *ecdsa;
 	TPM2B_DIGEST digest = {
-		.size = TPM_DIGEST_LEN,
+		.size = TPM_SHA384_LEN,
 	};
 	TSS2_RC ret;
 	int err = 0;
 
-	memcpy(digest.buffer, hash, TPM_DIGEST_LEN);
-	scheme.details.rsassa.hashAlg = TPM2_ALG_SHA256;
+	memcpy(digest.buffer, hash, TPM_SHA384_LEN);
+	scheme.details.ecdsa.hashAlg = TPM2_ALG_SHA384;
 	ret = Esys_Sign(t->esys, key, t->session, ESYS_TR_NONE,
 			ESYS_TR_NONE, &digest, &scheme, &validation, &signature);
 	if (ret != TSS2_RC_SUCCESS) {
 		pr_err("tpm: Sign(NV writer): rc=0x%08x", (__u32)ret);
 		err = -EACCES;
-	} else if (!signature || signature->sigAlg != TPM2_ALG_RSASSA ||
-		   signature->signature.rsassa.hash != TPM2_ALG_SHA256 ||
-		   signature->signature.rsassa.sig.size != TPM_WRITER_SIGNATURE_LEN) {
+	} else if (!signature || signature->sigAlg != TPM2_ALG_ECDSA ||
+		   signature->signature.ecdsa.hash != TPM2_ALG_SHA384) {
 		err = -EPROTO;
 	} else {
-		memcpy(out, signature->signature.rsassa.sig.buffer,
-		       TPM_WRITER_SIGNATURE_LEN);
+		ecdsa = &signature->signature.ecdsa;
+		err = signature_half(&ecdsa->signatureR, out);
+		if (!err)
+			err = signature_half(&ecdsa->signatureS,
+					     out + TPM_P384_BYTES);
 	}
 	Esys_Free(signature);
 	return err;
@@ -847,14 +870,18 @@ TSS2_RC tpm_writer_authorize(struct tpm *t, ESYS_TR key, ESYS_TR session,
 			     const __u8 signature[TPM_WRITER_SIGNATURE_LEN])
 {
 	TPM2B_NONCE ref = { .size = sizeof(TPM_NV_POLICY_REF) - 1 };
-	TPMT_SIGNATURE sig = { .sigAlg = TPM2_ALG_RSASSA };
+	TPMT_SIGNATURE sig = { .sigAlg = TPM2_ALG_ECDSA };
+	TPMS_SIGNATURE_ECDSA *ecdsa = &sig.signature.ecdsa;
 	TPM2B_TIMEOUT *timeout = NULL;
 	TPMT_TK_AUTH *ticket = NULL;
 	TSS2_RC ret;
 
-	sig.signature.rsassa.hash = TPM2_ALG_SHA256;
-	sig.signature.rsassa.sig.size = TPM_WRITER_SIGNATURE_LEN;
-	memcpy(sig.signature.rsassa.sig.buffer, signature, TPM_WRITER_SIGNATURE_LEN);
+	ecdsa->hash = TPM2_ALG_SHA384;
+	ecdsa->signatureR.size = TPM_P384_BYTES;
+	memcpy(ecdsa->signatureR.buffer, signature, TPM_P384_BYTES);
+	ecdsa->signatureS.size = TPM_P384_BYTES;
+	memcpy(ecdsa->signatureS.buffer, signature + TPM_P384_BYTES,
+	       TPM_P384_BYTES);
 	memcpy(ref.buffer, TPM_NV_POLICY_REF, ref.size);
 	ret = Esys_PolicySigned(t->esys, key, session, ESYS_TR_NONE,
 				ESYS_TR_NONE, ESYS_TR_NONE, &authorization->nonce,
@@ -1627,8 +1654,6 @@ static const char *alg_name(TPM2_ALG_ID alg)
 		return "SHA-256";
 	case TPM2_ALG_SHA384:
 		return "SHA-384";
-	case TPM2_ALG_RSASSA:
-		return "RSASSA";
 	case TPM2_ALG_ECDSA:
 		return "ECDSA";
 	case TPM2_ALG_AES:

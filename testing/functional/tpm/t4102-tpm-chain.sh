@@ -129,7 +129,7 @@ PHASE_BEFORE=$(evidence_field init.phase_before) || exit 1
 NV_NAME=$(evidence_field init.nv_name) || exit 1
 
 test_expect_success 'prediction reconstructs the certified name from the real writer and binding' '
-	[ "${#WRITER}" = 768 ] &&
+	[ "${#WRITER}" = 192 ] &&
 	"$PREDICT" attest predict --json --cert="$CERT" --writer-public="$WRITER" \
 		--bind-pcr=9="$PCR_BEFORE" --bind-pcr=11="$PHASE_BEFORE" >"$W/predict" &&
 	[ "$(report_field nv_name <"$W/predict")" = "$NV_NAME" ] &&
@@ -144,7 +144,11 @@ test_expect_success 'prediction requires the public key and rejects invalid enco
 		--bind-pcr=9="$PCR_BEFORE" --bind-pcr=11="$PHASE_BEFORE" &&
 	area=$(./helper/test-tpm-wire writer-public "$WRITER") &&
 	! "$PREDICT" attest predict --cert="$CERT" --writer-public="$area" \
-		--bind-pcr=9="$PCR_BEFORE" --bind-pcr=11="$PHASE_BEFORE"
+		--bind-pcr=9="$PCR_BEFORE" --bind-pcr=11="$PHASE_BEFORE" &&
+	rsa=$(python3 -c "print(\"c1\" * 384)") &&
+	! "$PREDICT" attest predict --cert="$CERT" --writer-public="$rsa" \
+		--bind-pcr=9="$PCR_BEFORE" --bind-pcr=11="$PHASE_BEFORE" 2>"$W/predict-rsa" &&
+	grep -q "takes a P-384 writer key, 192 hex digits" "$W/predict-rsa"
 '
 
 test_expect_success 'a fabricated positive event cannot establish an expected register state' '
@@ -170,11 +174,12 @@ import copy, json, struct, sys
 d = json.load(open(sys.argv[1]))
 record = next(r for r in d["eventlog"] if r.get("type") == "init")
 key = bytes.fromhex(record["nv_writer_public"])
-header = struct.pack(">HHIHHHHHIH", 1, 11, 0x40000, 0, 16, 20, 11, 3072, 65537, 384)
+area = struct.pack(">HHIHHHHHHH", 0x23, 11, 0x40072, 0, 16, 24, 12, 4, 16, 48) + key[:48] + struct.pack(">H", 48) + key[48:]
 changed = bytearray(key)
 changed[25] ^= 1
-cases = [("swapped", bytes(changed)), ("header", header + key), ("short", key[:-1]),
-         ("even", key[:-1] + bytes([key[-1] & 0xfe])), ("zero", bytes(384)), ("missing", None)]
+cases = [("changed", bytes(changed)), ("exchanged", key[48:] + key[:48]), ("zero", bytes(96)),
+         ("area", area), ("uncompressed", b"\x04" + key), ("short", key[:-1]),
+         ("rsa", b"\xc1" * 384), ("missing", None)]
 for name, public in cases:
     doc = copy.deepcopy(d)
     init = next(r for r in doc["eventlog"] if r.get("type") == "init")
@@ -185,20 +190,21 @@ for name, public in cases:
     json.dump(doc, open(f"{sys.argv[2]}/writer-{name}.json", "w"))
 PY
 	failed=0 &&
-	for kind in swapped header short even zero missing; do
+	for kind in changed exchanged zero area uncompressed short rsa missing; do
 		rc=0
 		"$SHIRUDO_BIN" attest verify --evidence="$W/writer-$kind.json" \
 			--nonce="$NONCE" --ak-name="$AK" --allow-runtime-events \
 			>"$W/writer-$kind.report" || rc=$?
 		case "$kind" in
-		header|short|missing)
-			[ "$rc" = 2 ] || failed=1
+		changed|exchanged|zero)
+			why="public area"
 			;;
 		*)
-			[ "$rc" = 1 ] &&
-			grep -q "^  FAIL  register: public area" "$W/writer-$kind.report" || failed=1
+			why="the init record.s writer key is not the P-384 public key expected, 192 hex digits"
 			;;
 		esac
+		[ "$rc" = 1 ] &&
+		grep -q "^  FAIL  register: $why" "$W/writer-$kind.report" || failed=1
 	done &&
 	[ "$failed" = 0 ]
 '

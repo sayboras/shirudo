@@ -209,8 +209,12 @@ Fields of an init record
        (``000b`` and a SHA-256).
    * - ``nv_writer_public``
      - string
-     - The NV writer key's RSA modulus, 384 bytes big-endian, 768 hex
-       digits. The exponent is 65537 and not stored.
+     - The NV writer key's public key, a point on NIST P-384: the x and
+       then the y coordinate, 48 bytes each, big-endian with leading
+       zeros, 192 hex digits. Neither the curve nor the algorithm is
+       stored. ``init``, ``attest verify`` and every write to the
+       register refuse a record whose value has another length, such as
+       the modulus of an RSA key.
    * - ``anchor``
      - string
      - ``nvpcr-init:shirudo:0x1818e00:<nv_name>``
