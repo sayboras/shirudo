@@ -344,7 +344,7 @@ system as well:
      Phase at init:         0000000000000000000000000000000000000000000000000000000000000000 (PCR 11)
      Bound in:              initrd
      Chain vs eventlog:     matches
-     Eventlog:              /var/lib/shirudo/eventlog  (2 entries, 2324 bytes)
+     Eventlog:              /var/lib/shirudo/eventlog  (2 entries, 1748 bytes)
 
    Config:
      Root hash:             0bf6491fdc7bf8035c6a2ab68f205e966fd6e930003968d76b68c7cd357ad1cc
@@ -354,7 +354,7 @@ system as well:
    Assets (/var/lib/shirudo):
      Certificate:           present  (keys/cert.der)
      Signing key:           absent  (keys/signing_key.pem)
-     Eventlog:              present, 2324 bytes  (eventlog)
+     Eventlog:              present, 1748 bytes  (eventlog)
      Archive:               1 upatch  (upatches/)
      bpffs:                 mounted  (/run/shirudo/bpffs)
 
