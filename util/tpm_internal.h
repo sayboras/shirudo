@@ -14,7 +14,7 @@ struct tpm {
 	ESYS_CONTEXT		*esys;
 	ESYS_TR			session;
 	__u8			writer_seed[TPM_DIGEST_LEN];
-	__u8			writer_public[TPM_NV_RSA_BYTES];
+	__u8			writer_public[TPM_WRITER_PUBLIC_LEN];
 	bool			writer_set;
 };
 
@@ -29,7 +29,7 @@ int tpm_policy_session_finish(struct tpm *t, ESYS_TR session,
 			      const __u8 expected[TPM_DIGEST_LEN]);
 int tpm_writer_load(struct tpm *t,
 		    const __u8 seed[TPM_DIGEST_LEN],
-		    const __u8 expected_public[TPM_NV_RSA_BYTES],
+		    const __u8 expected_public[TPM_WRITER_PUBLIC_LEN],
 		    ESYS_TR *key);
 int tpm_writer_prepare(struct tpm *t, ESYS_TR session,
 		       const __u8 name[TPM_NAME_LEN],
@@ -37,6 +37,6 @@ int tpm_writer_prepare(struct tpm *t, ESYS_TR session,
 		       struct tpm_writer_authorization *authorization);
 TSS2_RC tpm_writer_authorize(struct tpm *t, ESYS_TR key, ESYS_TR session,
 			     const struct tpm_writer_authorization *authorization,
-			     const __u8 signature[TPM_NV_RSA_BYTES]);
+			     const __u8 signature[TPM_WRITER_SIGNATURE_LEN]);
 
 #endif /* SHIRUDO_TPM_INTERNAL_H */
