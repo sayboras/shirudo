@@ -10,7 +10,7 @@
 
 #include <stdbool.h>
 
-#define PREFLIGHT_DETAIL_MAX	256
+#define PREFLIGHT_DETAIL_MAX	320
 
 enum preflight_id {
 	PRE_SETTINGS,
@@ -26,6 +26,7 @@ enum preflight_id {
 	PRE_KEYRING,
 	PRE_EMBEDDED_LOADER,
 	PRE_TPM,
+	PRE_TPM_KEYS,
 	PRE__MAX,
 };
 

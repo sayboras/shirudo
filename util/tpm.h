@@ -26,6 +26,13 @@ struct tpm;
 int tpm_tcti(char *buf, size_t size);
 int tpm_open(struct tpm **out);
 int tpm_open_quiet(struct tpm **out);
+/*
+ * Open the TPM without the salted session and its key, for a TPM that
+ * may refuse that key. Its answers are not authenticated: a report may
+ * use them, a decision about measured state may not. The open prints
+ * nothing.
+ */
+int tpm_open_sessionless(struct tpm **out);
 void tpm_close(struct tpm *t);
 /* The name of the key that salts the sessions of this connection. */
 void tpm_session_key_name(struct tpm *t, __u8 out[TPM_NAME_LEN]);
@@ -167,5 +174,25 @@ int tpm_nv_certify(struct tpm *t,
  */
 int tpm_ek_certificate(struct tpm *t, __u8 *out, size_t cap, size_t *len,
 		       bool *rsa);
+
+#define TPM_KEY_TEMPLATES	4
+
+struct tpm_refusal {
+	const char	*key;
+	char		algorithm[48];
+	__u32		rc;
+};
+
+/*
+ * Ask the TPM with TPM2_TestParms for the algorithm parameters of every
+ * key shirudo creates on a target: the NV writer, the session key, the
+ * attestation key and the endorsement key attest picks. No key is
+ * created. The number of templates the TPM refused, each in refused;
+ * with no refusal, -EIO when the TPM did not answer for every template,
+ * as one without the command.
+ */
+int tpm_test_key_templates(struct tpm *t,
+			   struct tpm_refusal refused[TPM_KEY_TEMPLATES])
+	__must_check;
 
 #endif /* SHIRUDO_TPM_H */

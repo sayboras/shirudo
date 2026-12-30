@@ -3,7 +3,9 @@
  * Copyright (c) 2026 Authors of shirudo
  *
  * libtpms-backed TPM 2.0 for the tss2 "cmd" TCTI: commands on stdin,
- * responses on stdout, state kept under the directory in argv[1].
+ * responses on stdout, state kept under the directory in argv[1]. A
+ * libtpms profile in the file "profile" there says what a new TPM
+ * supports.
  */
 
 #include <errno.h>
@@ -177,6 +179,27 @@ static int store_blob(const char *path, const __u8 *buf,
 	return ret;
 }
 
+/* 0 without a profile, or once the TPM was made with it. */
+static int set_profile(const char *path)
+{
+	char json[4096] = {};
+	ssize_t n;
+	int fd;
+
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return errno == ENOENT ? 0 : -1;
+	n = read(fd, json, sizeof(json) - 1);
+	close(fd);
+	if (n <= 0)
+		return -1;
+#if TPM_LIBRARY_VER_MAJOR > 0 || TPM_LIBRARY_VER_MINOR >= 10
+	return TPMLIB_SetProfile(json) == TPM_SUCCESS ? 0 : -1;
+#else
+	return -1;
+#endif
+}
+
 static int process(__u8 **resp, __u32 *resp_size,
 		   __u32 *resp_cap, const __u8 *cmd, __u32 len)
 {
@@ -258,6 +281,10 @@ int main(int argc, char **argv)
 	    TPMLIB_SetState(TPMLIB_STATE_VOLATILE, vol, vol_len) !=
 	    TPM_SUCCESS) {
 		fprintf(stderr, "tpmsim-cmd: volatile state rejected\n");
+		return 1;
+	}
+	if (!permanent && set_profile("profile") != 0) {
+		fprintf(stderr, "tpmsim-cmd: profile rejected\n");
 		return 1;
 	}
 	if (TPMLIB_MainInit() != TPM_SUCCESS) {

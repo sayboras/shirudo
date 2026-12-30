@@ -71,7 +71,9 @@ then runs only as `make -C testing functional/<family>`.
   result depends on the user branches on `id -u`, as `t1006` does.
 - The libtpms simulator stands in for a TPM on the host:
   `SHIRUDO_TPM_TCTI="cmd:exec $(pwd)/helper/tpmsim-cmd <state-dir>"`,
-  as `t4005-tpm-session.sh` sets it.
+  as `t4005-tpm-session.sh` sets it. A libtpms profile in
+  `<state-dir>/profile` makes a TPM without some algorithms, as in
+  `t4011-preflight-templates.sh`.
 
 ## Target tests
 

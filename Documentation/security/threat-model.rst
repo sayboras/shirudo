@@ -343,7 +343,9 @@ without the protection.
      - The register, the NV writer, the session key and the attestation
        key live in it.
      - Partly. ``init`` requires P-384 session key creation, salted
-       session setup and RSA-3072 NV writer creation.
+       session setup and RSA-3072 NV writer creation. Its pre-flight
+       check ``tpm2_key_templates`` asks the TPM for the algorithms of
+       every key first.
    * - .. _tm-a16:
 
        A16

@@ -11,6 +11,7 @@
 
 #include "chain.h"
 #include "malloc.h"
+#include "tpm_test.h"
 #include "unit.h"
 
 #define ALL_PCRS	((1u << TPM_PCR_COUNT) - 1)
@@ -316,6 +317,154 @@ static void tpm_pcr_read_returns_one_pcr(void)
 	EXPECT_EQ(tpm_pcr_read(&t, TPM_PCR_COUNT, value), -EINVAL);
 }
 
+#define RSA_EK_CERT_INDEX	0x01C00002u
+
+static struct {
+	TPM2_ALG_ID refused_scheme;
+	__u16 refused_aes_bits;
+	TSS2_RC refusal;
+	TSS2_RC rc;
+	bool rsa_ek_cert;
+	__u32 commands;
+} parms_tpm;
+
+TSS2_RC __wrap_Esys_TestParms(struct ESYS_CONTEXT *esys, ESYS_TR shandle1,
+			      ESYS_TR shandle2, ESYS_TR shandle3,
+			      const TPMT_PUBLIC_PARMS *parms)
+{
+	const TPMS_ASYM_PARMS *p = &parms->parameters.asymDetail;
+
+	parms_tpm.commands++;
+	if (parms_tpm.refused_scheme &&
+	    p->scheme.scheme == parms_tpm.refused_scheme)
+		return parms_tpm.refusal;
+	if (parms_tpm.refused_aes_bits &&
+	    p->symmetric.algorithm == TPM2_ALG_AES &&
+	    p->symmetric.keyBits.aes == parms_tpm.refused_aes_bits)
+		return parms_tpm.refusal;
+	return parms_tpm.rc;
+}
+
+TSS2_RC __wrap_Esys_TR_FromTPMPublic(struct ESYS_CONTEXT *esys, TPM2_HANDLE index,
+				     ESYS_TR shandle1, ESYS_TR shandle2,
+				     ESYS_TR shandle3, ESYS_TR *object)
+{
+	if (!parms_tpm.rsa_ek_cert || index != RSA_EK_CERT_INDEX)
+		return TPM2_RC_HANDLE | TPM2_RC_1;
+	*object = 1;
+	return TSS2_RC_SUCCESS;
+}
+
+TSS2_RC __wrap_Esys_NV_ReadPublic(struct ESYS_CONTEXT *esys, ESYS_TR nv,
+				  ESYS_TR shandle1, ESYS_TR shandle2,
+				  ESYS_TR shandle3, TPM2B_NV_PUBLIC **pub,
+				  TPM2B_NAME **name)
+{
+	*pub = xcalloc(1, sizeof(**pub));
+	if (!*pub)
+		return TSS2_ESYS_RC_MEMORY;
+	(*pub)->nvPublic.dataSize = 1;
+	return TSS2_RC_SUCCESS;
+}
+
+/* Without a session the index's empty auth value takes the password. */
+TSS2_RC __wrap_Esys_NV_Read(struct ESYS_CONTEXT *esys, ESYS_TR auth, ESYS_TR nv,
+			    ESYS_TR shandle1, ESYS_TR shandle2,
+			    ESYS_TR shandle3, UINT16 size, UINT16 offset,
+			    TPM2B_MAX_NV_BUFFER **data)
+{
+	if (shandle1 != ESYS_TR_PASSWORD)
+		return TSS2_ESYS_RC_BAD_VALUE;
+	*data = xcalloc(1, sizeof(**data));
+	if (!*data)
+		return TSS2_ESYS_RC_MEMORY;
+	(*data)->size = size;
+	return TSS2_RC_SUCCESS;
+}
+
+static int test_templates(struct tpm_refusal refused[TPM_KEY_TEMPLATES])
+{
+	struct tpm t = { .session = ESYS_TR_NONE };
+
+	return tpm_test_key_templates(&t, refused);
+}
+
+static void a_tpm_that_takes_every_template_refuses_none(void)
+{
+	struct tpm_refusal refused[TPM_KEY_TEMPLATES];
+
+	EXPECT_EQ(test_templates(refused), 0);
+	EXPECT_UEQ(parms_tpm.commands, TPM_KEY_TEMPLATES);
+}
+
+static void a_refused_template_is_named_with_its_algorithm(void)
+{
+	struct tpm_refusal refused[TPM_KEY_TEMPLATES];
+
+	parms_tpm.refused_scheme = TPM2_ALG_ECDSA;
+	parms_tpm.refusal = TPM2_RC_SCHEME | TPM2_RC_P | TPM2_RC_1;
+	ASSERT_EQ(test_templates(refused), 1);
+	EXPECT_STREQ(refused[0].key, "attestation key");
+	EXPECT_STREQ(refused[0].algorithm, "ECC P-384 with ECDSA and SHA-384");
+	EXPECT_UEQ(refused[0].rc, parms_tpm.refusal);
+	EXPECT_UEQ(parms_tpm.commands, TPM_KEY_TEMPLATES);
+}
+
+static void every_refused_template_is_named(void)
+{
+	struct tpm_refusal refused[TPM_KEY_TEMPLATES];
+
+	parms_tpm.rc = TPM2_RC_VALUE | TPM2_RC_P | TPM2_RC_1;
+	ASSERT_EQ(test_templates(refused), TPM_KEY_TEMPLATES);
+	EXPECT_STREQ(refused[0].key, "NV writer");
+	EXPECT_STREQ(refused[1].key, "session key");
+	EXPECT_STREQ(refused[1].algorithm, "ECC P-384 with AES-128-CFB");
+	EXPECT_STREQ(refused[2].key, "attestation key");
+	EXPECT_STREQ(refused[3].key, "endorsement key");
+	EXPECT_STREQ(refused[3].algorithm, "ECC P-384 with AES-256-CFB");
+}
+
+static void an_rsa_certificate_selects_the_rsa_endorsement_key(void)
+{
+	struct tpm_refusal refused[TPM_KEY_TEMPLATES];
+
+	parms_tpm.rsa_ek_cert = true;
+	parms_tpm.refused_aes_bits = 128;
+	parms_tpm.refusal = TPM2_RC_VALUE | TPM2_RC_P | TPM2_RC_1;
+	ASSERT_EQ(test_templates(refused), 2);
+	EXPECT_STREQ(refused[0].key, "session key");
+	EXPECT_STREQ(refused[1].key, "endorsement key");
+	EXPECT_STREQ(refused[1].algorithm, "RSA-2048 with AES-128-CFB");
+}
+
+static void a_tpm_that_does_not_answer_is_no_pass(void)
+{
+	static const TSS2_RC failures[] = {
+		TPM2_RC_COMMAND_CODE,
+		TSS2_RESMGR_TPM_RC_LAYER | TPM2_RC_COMMAND_CODE,
+		TPM2_RC_FAILURE,
+		TSS2_TCTI_RC_IO_ERROR,
+	};
+	struct tpm_refusal refused[TPM_KEY_TEMPLATES];
+	size_t i;
+
+	for (i = 0; i < ARRAY_SIZE(failures); i++) {
+		parms_tpm.rc = failures[i];
+		EXPECT_EQ(test_templates(refused), -EIO);
+	}
+}
+
+static void a_refusal_outweighs_a_template_without_an_answer(void)
+{
+	struct tpm_refusal refused[TPM_KEY_TEMPLATES];
+
+	parms_tpm.refused_scheme = TPM2_ALG_ECDSA;
+	parms_tpm.refusal = TPM2_RC_SCHEME | TPM2_RC_P | TPM2_RC_1;
+	parms_tpm.rc = TSS2_TCTI_RC_IO_ERROR;
+	ASSERT_EQ(test_templates(refused), 1);
+	EXPECT_STREQ(refused[0].key, "attestation key");
+}
+
 static const struct unit_case cases[] = {
 	UNIT_CASE(the_chain_pcrs_take_one_command),
 	UNIT_CASE(a_wide_mask_takes_a_command_per_eight_pcrs),
@@ -329,6 +478,12 @@ static const struct unit_case cases[] = {
 	UNIT_CASE(a_tpm_failure_is_an_io_error),
 	UNIT_CASE(a_bad_mask_sends_no_command),
 	UNIT_CASE(tpm_pcr_read_returns_one_pcr),
+	UNIT_CASE(a_tpm_that_takes_every_template_refuses_none),
+	UNIT_CASE(a_refused_template_is_named_with_its_algorithm),
+	UNIT_CASE(every_refused_template_is_named),
+	UNIT_CASE(an_rsa_certificate_selects_the_rsa_endorsement_key),
+	UNIT_CASE(a_tpm_that_does_not_answer_is_no_pass),
+	UNIT_CASE(a_refusal_outweighs_a_template_without_an_answer),
 	{}
 };
 

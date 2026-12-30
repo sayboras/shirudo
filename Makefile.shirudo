@@ -1284,7 +1284,9 @@ build/unit/image_cache: LDFLAGS += -Wl,--wrap=fsetxattr -Wl,--wrap=seal_label \
 				  -Wl,--wrap=dm_verity_create,--wrap=dm_verity_verify \
 				  -Wl,--wrap=dm_verity_remove,--wrap=config_image_open \
 				  -Wl,--export-dynamic-symbol,getaddrinfo -pthread
-build/unit/tpm: LDFLAGS += -Wl,--wrap=Esys_PCR_Read
+build/unit/tpm: LDFLAGS += -Wl,--wrap=Esys_PCR_Read,--wrap=Esys_TestParms \
+			  -Wl,--wrap=Esys_TR_FromTPMPublic,--wrap=Esys_NV_ReadPublic \
+			  -Wl,--wrap=Esys_NV_Read
 
 unit-tests: $(UNIT_TESTS)
 
