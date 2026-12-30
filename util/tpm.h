@@ -19,6 +19,7 @@
 #define TPM_PUBLIC_MAX		512
 #define TPM_ATTEST_MAX		1024
 #define TPM_SIGNATURE_MAX	160
+#define EK_CERT_MAX		4096
 
 struct tpm;
 

@@ -660,6 +660,20 @@ int tpm_writer_prepare(struct tpm *t, ESYS_TR session,
 	return err;
 }
 
+static void writer_template(TPMT_PUBLIC *pub)
+{
+	TPMS_RSA_PARMS *p = &pub->parameters.rsaDetail;
+
+	pub->type = TPM2_ALG_RSA;
+	pub->nameAlg = TPM2_ALG_SHA256;
+	pub->objectAttributes = TPM_WRITER_ATTRS;
+	p->symmetric.algorithm = TPM2_ALG_NULL;
+	p->scheme.scheme = TPM2_ALG_RSASSA;
+	p->scheme.details.rsassa.hashAlg = TPM2_ALG_SHA256;
+	p->keyBits = 3072;
+	p->exponent = 65537;
+}
+
 /*
  * The salt varies the owner primary each boot. The TPM's owner seed
  * reproduces that key after a reset, while the frozen modulus refuses
@@ -686,14 +700,7 @@ static int tpm_writer_primary(struct tpm *t,
 
 	*key = ESYS_TR_NONE;
 	p = &in_pub.publicArea;
-	p->type = TPM2_ALG_RSA;
-	p->nameAlg = TPM2_ALG_SHA256;
-	p->objectAttributes = TPM_WRITER_ATTRS;
-	p->parameters.rsaDetail.symmetric.algorithm = TPM2_ALG_NULL;
-	p->parameters.rsaDetail.scheme.scheme = TPM2_ALG_RSASSA;
-	p->parameters.rsaDetail.scheme.details.rsassa.hashAlg = TPM2_ALG_SHA256;
-	p->parameters.rsaDetail.keyBits = 3072;
-	p->parameters.rsaDetail.exponent = 65537;
+	writer_template(p);
 	p->unique.rsa.size = TPM_DIGEST_LEN;
 	memcpy(p->unique.rsa.buffer, seed, TPM_DIGEST_LEN);
 
@@ -1244,23 +1251,28 @@ static int endorsement_primary(struct tpm *t,
 	return err;
 }
 
+static void ak_template(TPMT_PUBLIC *pub)
+{
+	TPMS_ECC_PARMS *p = &pub->parameters.eccDetail;
+
+	pub->type = TPM2_ALG_ECC;
+	pub->nameAlg = TPM2_ALG_SHA256;
+	pub->objectAttributes =
+		TPMA_OBJECT_FIXEDTPM | TPMA_OBJECT_FIXEDPARENT |
+		TPMA_OBJECT_SENSITIVEDATAORIGIN | TPMA_OBJECT_USERWITHAUTH |
+		TPMA_OBJECT_RESTRICTED | TPMA_OBJECT_SIGN_ENCRYPT;
+	p->symmetric.algorithm = TPM2_ALG_NULL;
+	p->scheme.scheme = TPM2_ALG_ECDSA;
+	p->scheme.details.ecdsa.hashAlg = TPM2_ALG_SHA384;
+	p->curveID = TPM2_ECC_NIST_P384;
+	p->kdf.scheme = TPM2_ALG_NULL;
+}
+
 int tpm_ak_create(struct tpm *t, struct tpm_key *ak)
 {
 	TPM2B_PUBLIC in_pub = {};
 
-	in_pub.publicArea.type = TPM2_ALG_ECC;
-	in_pub.publicArea.nameAlg = TPM2_ALG_SHA256;
-	in_pub.publicArea.objectAttributes =
-		TPMA_OBJECT_FIXEDTPM | TPMA_OBJECT_FIXEDPARENT |
-		TPMA_OBJECT_SENSITIVEDATAORIGIN | TPMA_OBJECT_USERWITHAUTH |
-		TPMA_OBJECT_RESTRICTED | TPMA_OBJECT_SIGN_ENCRYPT;
-	in_pub.publicArea.parameters.eccDetail.symmetric.algorithm =
-		TPM2_ALG_NULL;
-	in_pub.publicArea.parameters.eccDetail.scheme.scheme = TPM2_ALG_ECDSA;
-	in_pub.publicArea.parameters.eccDetail.scheme.details.ecdsa.hashAlg =
-		TPM2_ALG_SHA384;
-	in_pub.publicArea.parameters.eccDetail.curveID = TPM2_ECC_NIST_P384;
-	in_pub.publicArea.parameters.eccDetail.kdf.scheme = TPM2_ALG_NULL;
+	ak_template(&in_pub.publicArea);
 	return endorsement_primary(t, &in_pub, "attestation key", ak);
 }
 
@@ -1285,10 +1297,8 @@ int tpm_ak_name(struct tpm *t, __u8 name[TPM_NAME_LEN])
  * recovers a salt with it: TPM2_ECDH_ZGen refuses a restricted key, and
  * credential activation and import use other KDFe labels.
  */
-static int session_key_create(struct tpm *t, struct tpm_key *key)
+static void session_key_template(TPMT_PUBLIC *pub)
 {
-	TPM2B_PUBLIC in_pub = {};
-	TPMT_PUBLIC *pub = &in_pub.publicArea;
 	TPMS_ECC_PARMS *p = &pub->parameters.eccDetail;
 
 	pub->type = TPM2_ALG_ECC;
@@ -1304,6 +1314,13 @@ static int session_key_create(struct tpm *t, struct tpm_key *key)
 	p->kdf.scheme = TPM2_ALG_NULL;
 	pub->unique.ecc.x.size = TPM_P384_BYTES;
 	pub->unique.ecc.y.size = TPM_P384_BYTES;
+}
+
+static int session_key_create(struct tpm *t, struct tpm_key *key)
+{
+	TPM2B_PUBLIC in_pub = {};
+
+	session_key_template(&in_pub.publicArea);
 	return endorsement_primary(t, &in_pub, "session key", key);
 }
 
@@ -1332,16 +1349,14 @@ static void ek_template_rsa(TPMT_PUBLIC *pub)
  * Unlike the low-range templates, the high-range one leaves the unique
  * field empty.
  */
-int tpm_ek_create(struct tpm *t, bool rsa, struct tpm_key *ek)
+static void ek_template(TPMT_PUBLIC *pub, bool rsa)
 {
-	TPM2B_PUBLIC in_pub = {};
-	TPMT_PUBLIC *pub = &in_pub.publicArea;
 	TPMS_ECC_PARMS *p = &pub->parameters.eccDetail;
 	TPM2B_DIGEST *policy = &pub->authPolicy;
 
 	if (rsa) {
 		ek_template_rsa(pub);
-		return endorsement_primary(t, &in_pub, "endorsement key", ek);
+		return;
 	}
 
 	pub->type = TPM2_ALG_ECC;
@@ -1355,6 +1370,13 @@ int tpm_ek_create(struct tpm *t, bool rsa, struct tpm_key *ek)
 	p->scheme.scheme = TPM2_ALG_NULL;
 	p->curveID = TPM2_ECC_NIST_P384;
 	p->kdf.scheme = TPM2_ALG_NULL;
+}
+
+int tpm_ek_create(struct tpm *t, bool rsa, struct tpm_key *ek)
+{
+	TPM2B_PUBLIC in_pub = {};
+
+	ek_template(&in_pub.publicArea, rsa);
 	return endorsement_primary(t, &in_pub, "endorsement key", ek);
 }
 

@@ -42,7 +42,6 @@
 	"/sys/kernel/security/tpm0/binary_bios_measurements"
 #define SYSTEMD_LOG_PATH	"/run/log/systemd/tpm2-measure.log"
 #define LOG_MAX_BYTES		(2u * 1024u * 1024u)
-#define EK_CERT_MAX		4096
 #define QUOTE_ATTEMPTS		3
 #define RECORDS_MAX		4096
 #define EK_CERT_B64_MAX		BASE64_SIZE(EK_CERT_MAX)
