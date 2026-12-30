@@ -6,8 +6,8 @@
 #include "tpm_wire.h"
 
 int nv_writer_create(__u8 seed[TPM_DIGEST_LEN],
-		     __u8 public[TPM_NV_RSA_BYTES]);
+		     __u8 public[TPM_WRITER_PUBLIC_LEN]);
 int nv_writer_read(__u8 seed[TPM_DIGEST_LEN],
-		   __u8 public[TPM_NV_RSA_BYTES]);
+		   __u8 public[TPM_WRITER_PUBLIC_LEN]);
 
 #endif /* SHIRUDO_NV_WRITER_H */

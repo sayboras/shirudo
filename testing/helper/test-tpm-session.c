@@ -433,7 +433,7 @@ out:
 int main(int argc, char **argv)
 {
 	__u8 branch_written[32], branch_init[32], policy[32], values[64];
-	__u8 public[TPM_NV_RSA_BYTES], seed[32] = { 1 };
+	__u8 public[TPM_WRITER_PUBLIC_LEN], seed[32] = { 1 };
 	__u8 before[32], after[32], event[32] = { 2 };
 	struct tpm *t = NULL, *other = NULL;
 	struct tpm_attestation attestation;
