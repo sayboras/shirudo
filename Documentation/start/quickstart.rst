@@ -293,7 +293,7 @@ Change to your checkout inside the guest:
         Phase at init:         0000000000000000000000000000000000000000000000000000000000000000 (PCR 11)
         Bound in:              initrd
         Chain vs eventlog:     matches
-        Eventlog:              /var/lib/shirudo/eventlog  (1 entry, 1975 bytes)
+        Eventlog:              /var/lib/shirudo/eventlog  (1 entry, 1399 bytes)
       ...
 
    The frozen serial matches the live one, and the ``.bpf`` keyring
@@ -480,7 +480,7 @@ Change to your checkout inside the guest:
         ...
         Chain:                 e236c5bbe00885676bba0e378162b5fd8302af081918ce241e0457b6c83ba51f
         ...
-        Eventlog:              /var/lib/shirudo/eventlog  (2 entries, 2311 bytes)
+        Eventlog:              /var/lib/shirudo/eventlog  (2 entries, 1735 bytes)
       ...
 
    The register moved from its boot value to the value the load printed,

@@ -401,36 +401,36 @@ one load and one unload prints the eventlog as a table (excerpt):
 
 .. code-block:: text
 
-   Eventlog:
-     TIME                 TYPE          DIGEST        DETAIL
-     2026-10-29T16:17:38Z init          cb206abf8e51  set_digest=e3b0c44298fc..
-     2026-10-29T16:21:19Z upatch_load   d979b373d4e5  shirudo-test-basic payload=8aee7072a1a1..
-     2026-10-29T16:21:20Z upatch_unload 26dae981e9bb  shirudo-test-basic payload=8aee7072a1a1..
+   Eventlog (3):
+     TIME                  TYPE           NAME                DIGEST
+     2026-12-30T16:22:13Z  init           -                   0ab4c2e9f82e701b..
+     2026-12-30T16:22:35Z  upatch_load    shirudo-test-basic  6aa9d4e165b38f52..
+     2026-12-30T16:22:38Z  upatch_unload  shirudo-test-basic  f14abe9fc8c0a6f9..
 
 The ``upatch_load`` record of that eventlog, one line:
 
 .. code-block:: json
 
-   {"schema":1,"ts":"2026-10-29T16:21:19Z","nv_index":"0x01818E00","alg":"sha256","digest":"d979b373d4e5c59775c06c3bee5fd868d9d033db5403b290b61b512d4a293597","type":"upatch_load","boot_id":"743acb26-a7ee-405d-b45a-600484470644","upatch":{"name":"shirudo-test-basic","payload_sha256":"8aee7072a1a15e4dddc93ad6b253a0e2e70ad6cdf767442aa8a1c1997bc3069f"}}
+   {"schema":1,"ts":"2026-12-30T16:22:35Z","nv_index":"0x01818E00","alg":"sha256","digest":"6aa9d4e165b38f52e64930e7f4fc0262b934e3e43ed7380a1ad01304b4ad12c8","type":"upatch_load","boot_id":"7bbfb4b8-aeec-4fd6-98ca-565e97ce9722","upatch":{"name":"shirudo-test-basic","payload_sha256":"8de895a85e17f63c9081dc503f61dca2adccd8486bacf7232ad2681efabc39f9"}}
 
-Its ``init`` record, indented here, with the 768 hex digits of
+Its ``init`` record, indented here, with the 192 hex digits of
 ``nv_writer_public`` shortened:
 
 .. code-block:: json
 
    {
      "schema": 1,
-     "ts": "2026-10-29T16:17:38Z",
+     "ts": "2026-12-30T16:22:13Z",
      "nv_index": "0x01818E00",
      "alg": "sha256",
-     "digest": "cb206abf8e514bc714fc69f372d464d2c7512f1489431aed2319551c5ed34b9a",
+     "digest": "0ab4c2e9f82e701b3312944afe3cea5326540033bf90d3486dc8353b21a04417",
      "type": "init",
-     "boot_id": "743acb26-a7ee-405d-b45a-600484470644",
+     "boot_id": "7bbfb4b8-aeec-4fd6-98ca-565e97ce9722",
      "tpm_reset_count": 1,
-     "cert_sha256": "51a99fe89f5069a4d67131da3e1556dedbac7b2a1ec6702c51ca170c45d01d65",
+     "cert_sha256": "012a1daafb8e68bf493caeb5afdf14f0b65d8229ad98ba11e19fadfa3d494de4",
      "certs": [
-       "3702e8ffe817ade6151eea338194649cc3a5be1e0b940e462a1a75e52f7095d0",
-       "d95db97ff4658b96b8b538afef41a25ca9f7a2c4d0abffdb26cbac7b0ba294b9"
+       "36204d34e69e5eeac67909c5dfa08cfdcd87aa0de03d594e5143d6a3819890ee",
+       "674f3fc0e1f0724c94dc3bf8f2f89d58fbdea5fb68d4664991888094793258c0"
      ],
      "set_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
      "tree_root": "0000000000000000000000000000000000000000000000000000000000000000",
@@ -440,17 +440,17 @@ Its ``init`` record, indented here, with the 768 hex digits of
      "phase_pcr": 11,
      "phase_before": "0000000000000000000000000000000000000000000000000000000000000000",
      "bound_in": "initrd",
-     "nv_name": "000be3a552e2219550d2597ab96f3fffdeec0d01ce27cde858e0858ab0cdaba6c045",
-     "nv_writer_public": "b4d7434fadbc7cb1a0d6...e07197",
-     "anchor": "nvpcr-init:shirudo:0x1818e00:000be3a552e2219550d2597ab96f3fffdeec0d01ce27cde858e0858ab0cdaba6c045",
-     "anchor_digest": "6912e5d20117d2eb4d2e55429bf666b1bb24ea2cd3882468411b1192f3940d50",
-     "chain": "d1bdb80f7c0cfc1560f0a5a0b974d282bfd05fc95852b7649d59a054b450aa51"
+     "nv_name": "000b04df1723a0a2d7c42ff6fcee6f7bb16a9d0bade960ff43a6be38f04886590cfd",
+     "nv_writer_public": "095d1ce78d2e65b4eda5...9a2e89",
+     "anchor": "nvpcr-init:shirudo:0x1818e00:000b04df1723a0a2d7c42ff6fcee6f7bb16a9d0bade960ff43a6be38f04886590cfd",
+     "anchor_digest": "d23e7118d22d4a50badfe1195322e8249cc33c5b7cf2bdc6b46fac71dcefe3ea",
+     "chain": "5b367b1a2345a95af8d92db309d7db9c7e7818c7de92fe2a5fe48c3299a1db57"
    }
 
 The test VM boots without a measured UKI, so PCR 9 and PCR 11 were zero
 when ``init`` bound the register. Folding the three digests from 32
 zero bytes gives
-``e57e1428ab398e758b63f8eda52bac87b5d85c1368c2d8d786ed446448e46239``,
+``1530ce8cd5a72013d97baf2800a222af2e1c66aec745ef498390cd9a3b03b1bd``,
 the register value ``status`` showed after the unload.
 
 Related

@@ -133,7 +133,7 @@ Check that init worked
         Phase at init:         0000000000000000000000000000000000000000000000000000000000000000 (PCR 11)
         Bound in:              initrd
         Chain vs eventlog:     matches
-        Eventlog:              /var/lib/shirudo/eventlog  (2 entries, 2324 bytes)
+        Eventlog:              /var/lib/shirudo/eventlog  (2 entries, 1748 bytes)
       ...
 
    The report folds the TPM measurement section while ``ChainIntact``

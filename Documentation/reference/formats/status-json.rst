@@ -1052,7 +1052,7 @@ indented here:
        "cert": true,
        "signing_key": false,
        "eventlog": true,
-       "eventlog_bytes": 2324,
+       "eventlog_bytes": 1748,
        "upatches": 1,
        "bpffs_mounted": true
      },
@@ -1158,7 +1158,7 @@ indented here:
          "path": "/var/lib/shirudo/eventlog",
          "present": true,
          "entries": 2,
-         "bytes": 2324
+         "bytes": 1748
        }
      },
      "upatch_tree": {
