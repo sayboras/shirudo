@@ -154,19 +154,20 @@ shirudo limits
        47 minutes for 1000. The guest was about 90% idle meanwhile: a
        load is about 460 TPM commands, most of them the context swaps
        of the kernel's resource manager around each command shirudo
-       sends. No figure exists for a hardware TPM.
+       sends. The NV writer key was RSA-3072 then and is P-384 now. No
+       figure exists for a hardware TPM.
      - A node that joins a tree applies its operations one at a time
        under the bpm lock.
    * - Boot restore
      - The init record of a boot grows with the restored set: about
-       1.9 KiB, plus 95 bytes and the name for every restored upatch, in
+       1.4 KiB, plus 95 bytes and the name for every restored upatch, in
        a buffer sized for the set.
      - The eventlog limits apply, see the next row.
    * - Eventlog
      - Readers accept at most 8 MiB, across all boots, and the log is never
        rotated. A load or an unload adds about 330 bytes plus the name,
        and every boot adds its init record. With 100 upatches of
-       20-character names, the log fills 8 MiB in about 600 boots.
+       20-character names, the log fills 8 MiB in about 650 boots.
      - A load is undone as unmeasured (``tpm_error``), ``init`` stops,
        and status, replay and attestation fail. With
        ``eventlog.max_bytes`` set, loads, unloads and ``init`` refuse

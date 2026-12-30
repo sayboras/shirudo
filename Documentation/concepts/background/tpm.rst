@@ -35,7 +35,7 @@ the keys`_ shows which command uses which.
        key :term:`revocations <revocation>`. Clears at every TPM reset and
        TPM restart.
    * - :term:`NV writer key`
-     - RSA-3072 primary key, owner hierarchy
+     - ECC NIST P-384 primary key, owner hierarchy
      - Authorizes each extension of the register. A new key every
        host boot.
    * - :term:`Attestation key <attestation key>`
@@ -124,10 +124,10 @@ long as the endorsement seed does, and an :term:`operator` can pin it once
 at enrollment.
 The :term:`NV writer key`'s ``unique`` field is 32 random bytes that ``init``
 draws at every host boot, so every boot has its own writer key.
-``init`` freezes those bytes and the resulting public modulus in
+``init`` freezes those bytes and the resulting public key in
 shirudo's :term:`identity map`, a BPF map nothing can change for the rest of
 the boot. Every later command creates the key again from the frozen
-bytes and refuses one whose modulus differs. A ``TPM2_Clear`` replaces
+bytes and refuses one whose public key differs. A ``TPM2_Clear`` replaces
 the owner seed, so the key no longer matches and extensions fail
 closed.
 
@@ -371,7 +371,7 @@ hash covering the extension command code, the index's Name and the event
 data. Before it extends, shirudo checks that the live index carries the
 Name and policy ``init`` recorded, that the TPM
 reports the recorded reset count, and that the writer key it creates
-from the frozen bytes has the recorded modulus.
+from the frozen bytes has the recorded public key.
 
 The signature alone does not keep other processes out. The bytes the
 writer key derives from are not a secret, so any process that recreates
@@ -628,9 +628,8 @@ above use, which :doc:`/operate/plan/system-requirements` lists with a
 reason for each:
 
 - TPM 2.0 with a SHA-256 PCR bank;
-- RSA-3072 keys, for the NV writer key;
 - ECC NIST P-384 keys, for the session key and, with ECDSA and SHA-384,
-  for the AK;
+  for the NV writer key and the AK;
 - NV extend indices and the policy commands of `Authorization and
   sessions`_;
 - an empty endorsement authorization.
@@ -684,17 +683,22 @@ of December 2026.
      - Not documented. A trusted instance takes a supported image
        version.
 
-None of them documents RSA-3072, and only Amazon documents P-384, for
-its EK. Check an instance with tpm2-tools before you deploy to it:
-``tpm2_testparms`` exits with status 0 for an algorithm the TPM
-supports.
+Only Amazon documents P-384, for its EK. Check an instance before its
+first enforcing boot. ``shirudo init --check-only`` asks the TPM for the
+algorithms of every key shirudo creates (``tpm2_key_templates``, see
+:ref:`init-tpm-templates`). Without shirudo on the instance, tpm2-tools
+can ask for those of the NV writer key and the AK: ``tpm2_testparms``
+exits with status 0 for an algorithm the TPM supports.
 
 .. code-block:: console
 
-   target# tpm2_testparms rsa3072; echo $?
-   0
    target# tpm2_testparms ecc384:ecdsa-sha384; echo $?
    0
+
+Azure's virtual TPM refused RSA-3072, the NV writer key's algorithm
+before P-384 (`issue 574
+<https://github.com/shirudo-dev/shirudo/issues/574>`__). shirudo with the
+P-384 writer key has not been run on Azure.
 
 On Amazon Web Services, the Packer build of :src:`infra/aws/packer`
 makes a target AMI for NitroTPM
@@ -747,8 +751,8 @@ these.
 - A TPM restart without a reboot stops shirudo's commands until the
   next reboot, and a resume leaves a pending config activation pending
   until then (Table 2).
-- The algorithms are classical: ECDSA P-384 for the AK, RSA-3072 for
-  the writer key, P-384 or RSA 2048 for the EK. Version 185 of the TPM 2.0
+- The algorithms are classical: ECDSA P-384 for the AK and the writer
+  key, P-384 or RSA 2048 for the EK. Version 185 of the TPM 2.0
   library specification adds ML-DSA and ML-KEM, but shirudo does not
   yet use them. See :doc:`pqc`.
 - A verifier can trust an EK only through its certificate chain or the

@@ -54,6 +54,12 @@ Measurement setup
        program, not the trampoline around it, and the statistics add two
        clock reads to every run.
 
+The NV writer key was RSA-3072 at that commit and is ECDSA P-384 now.
+The times of ``init`` in the initrd and of every load and unload on this
+page include creating the RSA key and signing with it, and have not been
+measured again. The size of ``/var/lib/shirudo`` includes an ``init``
+record with the RSA key.
+
 Base platform
 -------------
 
@@ -91,13 +97,13 @@ Files and images
        none of them.
    * - ``/var/lib/shirudo`` without images
      - 22 KiB after the first boot
-     - Certificates, a 1.9 KiB eventlog and the config activation state.
+     - Certificates, the eventlog and the config activation state.
    * - ``/run/shirudo``
      - ``tmpfs`` limited to 16 MiB
      - Holds the mount points of the images and the private bpffs. It
        held no file data in the test VM.
    * - Eventlog growth
-     - 1.9 KiB per boot, 350 B per upatch load or unload
+     - 1.4 KiB per boot, 350 B per upatch load or unload
      - shirudo never shortens the eventlog. See the size limits in
        :doc:`/reference/eventlog`.
 
@@ -351,12 +357,12 @@ TPM commands
        keepalive body.
    * - ``upatch load``, ``upatch unload``
      - One register extension: about 20 commands, among them a new
-       RSA-3072 primary key (the NV writer key), the session key of
+       P-384 primary key (the NV writer key), the session key of
        another TPM connection, a signature, a policy session and
        ``TPM2_NV_Extend``.
    * - ``init`` in the initrd
-     - Two RSA-3072 primary keys, the session key of each TPM
-       connection,
+     - Two P-384 primary keys, both the NV writer key, the session key
+       of each TPM connection,
        ``TPM2_NV_UndefineSpace`` and ``TPM2_NV_DefineSpace`` of the
        register, the first extension, and extensions of PCR 9 and the
        config PCR.
@@ -372,7 +378,9 @@ keepalive the attestation key as well. The register is an orderly NV
 index, so an extension updates it in TPM RAM rather than writing NV
 memory each time. ``init`` defines the index again at every boot. In the
 test VM, with swtpm, the extension took 0.44 s of a 0.50 s load, binding
-the register at boot 0.56 s and ``attest`` 0.46 s.
+the register at boot 0.56 s and ``attest`` 0.46 s. The
+load and the binding ran with an RSA-3072 writer key, see
+`Measurement setup`_.
 :doc:`/concepts/background/tpm` explains the objects involved.
 
 The keepalive's ``TPM2_CreatePrimary`` derives the P-384 key from the

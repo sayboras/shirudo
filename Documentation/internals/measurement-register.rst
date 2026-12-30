@@ -86,7 +86,7 @@ The write policy is ``PolicyOR(written, init)``, followed by
     both PCRs still hold those values.
 
 ``PolicySigned`` names the boot's NV writer key and the policy reference
-``shirudo-nv-writer-v1``. The writer signs the SHA-256 of the session's
+``shirudo-nv-writer-v1``. The writer signs the SHA-384 of the session's
 TPM nonce, a zero expiration, the command hash and the reference. The
 command hash covers ``TPM2_CC_NV_Extend``, the index name twice (as auth
 handle and as index) and the event. The TPM checks that exact command
@@ -96,15 +96,17 @@ on one index in one session.
 NV writer
 ~~~~~~~~~
 
-The writer is an RSA-3072 RSASSA SHA-256 primary key in the owner
-hierarchy with object attributes ``0x00040072``: ``fixedTPM``,
-``fixedParent``, ``sensitiveDataOrigin``, ``userWithAuth`` and ``sign``.
+The writer is an ECDSA NIST P-384 primary key with SHA-384 in the owner
+hierarchy, named with SHA-256. Its object attributes are ``0x00040072``:
+``fixedTPM``, ``fixedParent``, ``sensitiveDataOrigin``, ``userWithAuth``
+and ``sign``.
 ``init`` creates it from 32 random bytes in the ``unique`` field, and
-freezes those bytes and the resulting 384-byte modulus in the identity
-map. Each later command recreates the primary from the frozen input,
-compares the public key with the frozen one, has the TPM sign the
-authorization and flushes the key. The private key never leaves the TPM,
-and nothing is kept in a persistent handle or a file.
+freezes those bytes and the resulting public key, the x and y
+coordinates of 48 bytes each, in the identity map. Each later command
+recreates the primary from the frozen input, compares the public key with
+the frozen one, has the TPM sign the authorization and flushes the key.
+The private key never leaves the TPM, and nothing is kept in a persistent
+handle or a file.
 
 The input is not secret. Any process can recreate the same key and have
 the TPM sign. What protects the register is ``lsm/tpm_command``: the
@@ -210,11 +212,12 @@ carries the writer's signature for that one extension.
 
 .. figure:: /images/internals-register-binding.svg
    :alt: Before the guards attach, init creates the endorsement key and
-         the NV writer and freezes their names in the identity map.
-         After the restore, it reads the TPM's reset count, which decides
-         whether this boot's register is already bound, reads PCRs 9
-         and 11, computes the policy, the index's two names and the
-         anchor, defines the index, satisfies the init branch with
+         the NV writer and freezes the endorsement key's name and the
+         writer's public key in the identity map. After the restore, it
+         reads the TPM's reset count, which decides whether this
+         boot's register is already bound, reads PCRs 9 and 11, computes
+         the policy, the index's two names and the anchor,
+         defines the index, satisfies the init branch with
          PolicyNvWritten(NO), PolicyPCR, PolicyOR, the writer's
          PolicySigned and PolicyCommandCode, extends the index with the
          init event and extends PCR 9 with the anchor, which closes the
@@ -259,7 +262,7 @@ The binding takes these steps:
    longer holds ``phase_before`` either.
 #. Write the ``init`` record: both PCR values, whether the initrd was
    running (``bound_in``), the written name, the anchor and its digest,
-   the register value, the reset count and the writer's public modulus.
+   the register value, the reset count and the writer's public key.
 
 Consequences follow. An index undefined and recreated under the same
 policy cannot be written, because PCRs 9 and 11 have moved. One recreated
@@ -853,7 +856,7 @@ PCR 11 needs a measured UKI boot.
     only the anchor in PCR 9 to tell an initrd binding from a later one.
 
 The evidence is classical.
-    TPMs sign with ECDSA P-384 and the writer is RSA-3072, while the
+    The attestation key and the writer sign with ECDSA P-384, while the
     artifacts the evidence describes are signed with ML-DSA-87.
 
 Related

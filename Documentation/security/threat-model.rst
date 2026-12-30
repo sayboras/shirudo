@@ -337,13 +337,13 @@ without the protection.
    * - .. _tm-a15:
 
        A15
-     - The TPM is a correct TPM 2.0 with RSA-3072, ECC P-384, SHA-384
-       and AES-256 support and an endorsement hierarchy without an
+     - The TPM is a correct TPM 2.0 with ECC P-384, ECDSA, SHA-384 and
+       AES-256 support and an endorsement hierarchy without an
        authorization value.
      - The register, the NV writer, the session key and the attestation
        key live in it.
      - Partly. ``init`` requires P-384 session key creation, salted
-       session setup and RSA-3072 NV writer creation. Its pre-flight
+       session setup and P-384 NV writer creation. Its pre-flight
        check ``tpm2_key_templates`` asks the TPM for the algorithms of
        every key first.
    * - .. _tm-a16:
@@ -438,7 +438,7 @@ Assets
      - TPM NV index ``0x01818E00``, cleared at TPM reset
      - Its write policy and ``lsm/tpm_command`` (:ref:`T5 <tm-t5>`).
    * - NV writer
-     - An RSA-3072 owner-hierarchy primary, recreated from the seed in
+     - An ECDSA P-384 owner-hierarchy primary, recreated from the seed in
        the identity map
      - The private key never leaves the TPM; the seed is not secret
        (:ref:`T5 <tm-t5>`).
@@ -1259,11 +1259,12 @@ policy cannot be written, because PCR 11 has moved. One recreated under
 a policy over the runtime PCR values has another name, which a verifier
 that pins the binding values rejects (:ref:`U9 <tm-u9>`).
 
-The NV writer is an RSA-3072 primary key in the owner hierarchy. Its
-private key never leaves the TPM, but the seed it is recreated from is
-not secret, so root can recreate the writer and have the TPM sign. A
-signature alone does not change the register: the TPM must receive the
-``TPM2_NV_Extend``. ``lsm/tpm_command``, the hook of :ref:`A3 <tm-a3>`,
+The NV writer is an ECDSA P-384 primary key with SHA-384 in the owner
+hierarchy. Its private key never leaves the TPM, but the seed it is
+recreated from is not secret, so root can recreate the writer and have
+the TPM sign. A signature alone does not change the register: the TPM
+must receive the ``TPM2_NV_Extend``. ``lsm/tpm_command``, the hook of
+:ref:`A3 <tm-a3>`,
 sees every command written to ``/dev/tpm0`` or ``/dev/tpmrm0`` before
 the driver queues it, and refuses an ``NV_Extend`` of shirudo's frozen
 index from a task without authority, through inherited and nonblocking
@@ -2287,12 +2288,12 @@ R9 Classical pieces
    P-521 or X25519, whichever the server selects. An adversary that
    records this traffic and later breaks the curve it used, with a
    quantum computer or through cryptanalysis, can decrypt it. The
-   attestation key is ECDSA P-384, because TPM chips in deployed
-   machines have no post-quantum signature algorithm, the NV writer's
-   authorization is RSA-3072, and credential activation uses the
-   P-384 or the RSA-2048 endorsement key. The target chooses the key
-   it presents, so only a verifier that pins the name of the key on
-   P-384 or passes ``--require-p384-ek`` refuses the one on RSA-2048.
+   attestation key and the NV writer are ECDSA P-384, because TPM chips
+   in deployed machines have no post-quantum signature algorithm, and
+   credential activation uses the P-384 or the RSA-2048 endorsement
+   key. The target chooses the key it presents, so only a verifier that
+   pins the name of the key on P-384 or passes ``--require-p384-ek``
+   refuses the one on RSA-2048.
    The evidence is therefore classical even though the artifacts it
    describes are not. An adversary that computes the private
    attestation key from its public part can sign evidence for a state
