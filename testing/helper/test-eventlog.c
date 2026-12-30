@@ -27,7 +27,7 @@ static int append_init(const char *path, const char *bound_in,
 		       __u32 reset_count)
 {
 	char writer_hex[2 * TPM_WRITER_PUBLIC_LEN + 1];
-	__u8 modulus[TPM_WRITER_PUBLIC_LEN] = { [0] = 0x80, [383] = 1 };
+	__u8 writer[TPM_WRITER_PUBLIC_LEN] = { [95] = 1 };
 	char buf[4096], ts[32], boot_id[64], nv_index[16], hex[65];
 	struct json_emit e = { .buf = buf, .cap = sizeof(buf) };
 	char name_hex[2 * TPM_NAME_LEN + 1];
@@ -38,7 +38,7 @@ static int append_init(const char *path, const char *bound_in,
 	snprintf(nv_index, sizeof(nv_index), "0x%08X", NV_INDEX);
 	hex_encode(zero, 32, hex);
 	hex_encode(zero, TPM_NAME_LEN, name_hex);
-	hex_encode(modulus, sizeof(modulus), writer_hex);
+	hex_encode(writer, sizeof(writer), writer_hex);
 	json_obj_open(&e);
 	json_kv_int(&e, "schema", 1);
 	json_kv_string(&e, "ts", ts);

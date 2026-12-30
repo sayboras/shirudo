@@ -603,7 +603,9 @@ unit tests offline with the pinned Rust toolchain.
      - Policy digests, names, attestation structures, key derivations
        and credential blobs against values computed independently; the
        public areas of the three keys of evidence, and the refusal of
-       every other pairing of name algorithm, cipher and scheme.
+       every other pairing of name algorithm, cipher and scheme; the
+       writer's P-384 public area, and the refusal of a writer key of
+       another length, an RSA modulus among them.
    * - ``t4002-eventlog-pending``
      - The initrd's pending record and its adoption.
    * - ``t4003-register``
@@ -611,7 +613,9 @@ unit tests offline with the pinned Rust toolchain.
        ``verify``, ``predict`` and ``challenge``, a TPM reset, the note
        on an endorsement key that is not on P-384 and its refusal with
        ``--require-p384-ek``, the refusal of a challenge made for
-       another endorsement key. Runs in the register VM.
+       another endorsement key. An RSA modulus in place of the writer
+       key is refused in evidence, in the init record before a load and
+       by ``predict``. Runs in the register VM.
    * - ``t4004-config-attest``
      - Config activation in the evidence and its verification. Tests both PCR
        and NvPCR configurations, the qualifying data of the TPM signatures
@@ -624,6 +628,9 @@ unit tests offline with the pinned Rust toolchain.
        An unsalted negative control accepts a forged acknowledgment
        with an empty or SHA-256 response HMAC; malformed lengths are refused.
        Salted sessions reject it and leave the real measured value unchanged.
+       400 writes in a row by the P-384 writer extend the register, and
+       each of 400 writers made has 48-byte coordinates, those that start
+       with a zero byte too.
        ``attest`` carries this boot's records, none without a log, and
        fails on a log with a line it cannot read rather than carry the
        records before it. The attestation key is on P-384 and signs
@@ -662,10 +669,10 @@ unit tests offline with the pinned Rust toolchain.
    * - ``t4011-preflight-templates``
      - The ``tpm2_key_templates`` check of ``init --check-only`` against
        the libtpms simulator: it passes in text and JSON, is a note
-       without a TPM, and fails on a TPM whose libtpms profile leaves
-       out RSASSA or AES-128, with each refused template and its
-       algorithms named. The two refusals run only with libtpms 0.10 or
-       later.
+       without a TPM, passes on a TPM whose libtpms profile leaves out
+       RSASSA, and fails on one without AES-128 or without P-384, with
+       each refused template and its algorithms named. The profiles run
+       only with libtpms 0.10 or later.
    * - ``t4101-initrd``
      - The production configuration: ``init`` from the initrd, its
        messages in the journal once, adoption, PCR 11 after the binding,

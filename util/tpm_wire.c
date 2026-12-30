@@ -153,24 +153,32 @@ int tpm_policy_or(const __u8 a[32], const __u8 b[32], __u8 out[32])
 	return policy_hash(zero, TPM_CC_POLICY_OR, a, 32, b, 32, out);
 }
 
+bool tpm_writer_present(const __u8 public[TPM_WRITER_PUBLIC_LEN])
+{
+	static const __u8 none[TPM_WRITER_PUBLIC_LEN];
+
+	return memcmp(public, none, sizeof(none)) != 0;
+}
+
 /*
- * The primary's fixed TPMT_PUBLIC adds a 24-byte prefix to the modulus.
- * It excludes the outer TPM2B_PUBLIC size field.
+ * The primary's fixed TPMT_PUBLIC: a 20-byte prefix, then x and y, each
+ * after its size. It excludes the outer TPM2B_PUBLIC size field.
  */
-void tpm_writer_public(const __u8 modulus[TPM_WRITER_PUBLIC_LEN],
+void tpm_writer_public(const __u8 public[TPM_WRITER_PUBLIC_LEN],
 		       __u8 out[TPM_WRITER_AREA_LEN])
 {
-	put_be16(out, TPM_ALG_RSA);	/* type */
+	put_be16(out, TPM_ALG_ECC);	/* type */
 	put_be16(out + 2, TPM_ALG_SHA256);	/* nameAlg */
 	put_be32(out + 4, TPM_WRITER_ATTRS);
 	put_be16(out + 8, 0);		/* Empty authPolicy: size only. */
 	put_be16(out + 10, TPM_ALG_NULL);	/* symmetric.algorithm */
-	put_be16(out + 12, TPM_ALG_RSASSA);	/* scheme.scheme */
-	put_be16(out + 14, TPM_ALG_SHA256);	/* scheme hash */
-	put_be16(out + 16, 3072);		/* RSA keyBits */
-	put_be32(out + 18, 65537);	/* RSA exponent F4: 2^16 + 1. */
-	/* unique.rsa: two-byte size at offset 22, public-key bytes at offset 24. */
-	tpm_put2b(out + 22, modulus, TPM_WRITER_PUBLIC_LEN);
+	put_be16(out + 12, TPM_ALG_ECDSA);	/* scheme.scheme */
+	put_be16(out + 14, TPM_ALG_SHA384);	/* scheme hash */
+	put_be16(out + 16, TPM_ECC_NIST_P384);	/* curveID */
+	put_be16(out + 18, TPM_ALG_NULL);	/* kdf.scheme */
+	tpm_put2b(out + 20, public, TPM_P384_BYTES);
+	tpm_put2b(out + 22 + TPM_P384_BYTES, public + TPM_P384_BYTES,
+		  TPM_P384_BYTES);
 }
 
 int tpm_nv_extend_cphash(const __u8 name[TPM_NAME_LEN],
@@ -186,7 +194,7 @@ int tpm_nv_extend_cphash(const __u8 name[TPM_NAME_LEN],
 }
 
 int tpm_writer_auth_hash(const __u8 *nonce, size_t nonce_len,
-			 const __u8 cphash[32], __u8 out[32])
+			 const __u8 cphash[32], __u8 out[TPM_SHA384_LEN])
 {
 	__u8 bytes[64 + 4 + 32 + sizeof(TPM_NV_POLICY_REF) - 1];
 
@@ -197,7 +205,7 @@ int tpm_writer_auth_hash(const __u8 *nonce, size_t nonce_len,
 	memcpy(bytes + nonce_len + 4, cphash, 32);
 	memcpy(bytes + nonce_len + 4 + 32, TPM_NV_POLICY_REF,
 	       sizeof(TPM_NV_POLICY_REF) - 1);
-	return sha256_buffer(bytes, nonce_len + 4 + 32 + sizeof(TPM_NV_POLICY_REF) - 1,
+	return sha384_buffer(bytes, nonce_len + 4 + 32 + sizeof(TPM_NV_POLICY_REF) - 1,
 			     out);
 }
 

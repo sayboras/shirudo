@@ -177,7 +177,7 @@ template with its algorithms and the TPM's response code:
 
 .. code-block:: none
 
-   FAIL  the TPM supports the algorithms of every key shirudo creates: the TPM refused: NV writer, RSA-3072 with RSASSA and SHA-256 (rc=0x000001c4)
+   FAIL  the TPM supports the algorithms of every key shirudo creates: the TPM refused: session key, ECC P-384 with AES-128-CFB (rc=0x000001c4)
 
 ``init`` then exits before it creates a key or an NV index on the TPM.
 When the TPM cannot be opened or does not run the command, the check

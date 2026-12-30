@@ -21,7 +21,7 @@ struct tpm {
 struct tpm_writer_authorization {
 	TPM2B_NONCE	nonce;
 	TPM2B_DIGEST	cphash;
-	__u8		digest[TPM_DIGEST_LEN];
+	__u8		digest[TPM_SHA384_LEN];
 };
 
 int tpm_policy_session_start(struct tpm *t, ESYS_TR *session);

@@ -430,6 +430,39 @@ out:
 	return ret;
 }
 
+/* The register takes WRITES events in a row, then WRITES writers are made. */
+#define WRITES	400
+
+static int writes_extend(struct tpm *t, const __u8 branch_written[32],
+			 const __u8 branch_init[32])
+{
+	__u8 fold[64], live[32], event[32] = {}, seed[32] = {};
+	__u8 public[TPM_WRITER_PUBLIC_LEN];
+	size_t short_keys = 0, i;
+	int ret = 1;
+
+	CHECK(!tpm_nv_read(t, TEST_INDEX, fold));
+	for (i = 0; i < WRITES; i++) {
+		put_be32(event, (__u32)i);
+		memcpy(fold + 32, event, 32);
+		CHECK(!tpm_nv_extend(t, TEST_INDEX, branch_written,
+				     branch_init, event));
+		CHECK(!sha256_buffer(fold, sizeof(fold), fold));
+		CHECK(!tpm_nv_read(t, TEST_INDEX, live));
+		CHECK(!memcmp(live, fold, 32));
+	}
+	for (i = 0; i < WRITES; i++) {
+		put_be32(seed, (__u32)i);
+		CHECK(!tpm_writer_create(t, seed, public));
+		short_keys += !public[0] || !public[TPM_P384_BYTES];
+	}
+	printf("%d writes extended the register; %d writers made, %zu with a coordinate that starts with a zero byte\n",
+	       WRITES, WRITES, short_keys);
+	ret = 0;
+out:
+	return ret;
+}
+
 int main(int argc, char **argv)
 {
 	__u8 branch_written[32], branch_init[32], policy[32], values[64];
@@ -552,6 +585,8 @@ int main(int argc, char **argv)
 		CHECK(!tpm_open(&t));
 		CHECK(!tpm_nv_read(t, TEST_INDEX, after) && !memcmp(before, after, 32));
 		puts("forged readback rejected; live register unchanged");
+	} else if (!strcmp(argv[1], "writes")) {
+		CHECK(!writes_extend(t, branch_written, branch_init));
 	} else if (!strcmp(argv[1], "evidence")) {
 		CHECK(!tpm_nv_define(t, NV_INDEX, policy, NULL, 0));
 		register_defined = true;

@@ -24,7 +24,7 @@ Usage
                           [--expect [java:]<name>=<digest>]... [--tree-root <digest>]
                           [--event <event>]...
                           [--bind-pcr 9=<value> --bind-pcr 11=<value>
-                           --writer-public <modulus>] [--json]
+                           --writer-public <key>] [--json]
 
 Every option takes its value after ``=`` or as the next argument. On a
 host where enforcement is up the image gate refuses ``--cert``.
@@ -148,9 +148,11 @@ Options
      - ``9=<value>`` or ``11=<value>``
      - PCR values the register was bound under. Give both.
    * - ``--writer-public``
-     - ``<modulus>``, 768 hex characters
-     - The 384-byte RSA modulus of the init record's writer key. Required
-       with ``--bind-pcr``.
+     - ``<key>``, 192 hex digits
+     - The init record's ``nv_writer_public``, the P-384 public key of
+       the NV writer (:doc:`/reference/eventlog`). Required with
+       ``--bind-pcr``. A value of another length, such as the modulus of
+       an RSA key, is refused.
 
 Exit status
 -----------

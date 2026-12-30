@@ -243,6 +243,38 @@ PY
 		"$WORK/report-forged"
 '
 
+test_expect_success 'an RSA writer key is refused in evidence, an init record and a prediction' '
+	rsa=$(py "print(\"c1\"*384)") &&
+	refusal="the init record.s writer key is not the P-384 public key expected, 192 hex digits" &&
+	sed "s/\"nv_writer_public\":\"$WRITER\"/\"nv_writer_public\":\"$rsa\"/" \
+		"$WORK/evidence.json" >"$WORK/evidence-rsa.json" &&
+	! cmp -s "$WORK/evidence.json" "$WORK/evidence-rsa.json" &&
+	rc=0 &&
+	{ $S attest verify --evidence="$WORK/evidence-rsa.json" \
+		--nonce=0102030405060708090a0b0c0d0e0f10 \
+		--ak-name="$(cat "$WORK/ak")" --cert="$WORK/keys/cert.der" \
+		--allow-runtime-events >"$WORK/report-rsa" || rc=$?; } &&
+	[ "$rc" = 1 ] &&
+	grep -qx "  FAIL  register: $refusal" "$WORK/report-rsa" &&
+	rc=0 &&
+	{ $S attest predict --cert="$WORK/keys/cert.der" --bind-pcr=9=$Z \
+		--bind-pcr=11=$PHASE --writer-public="$rsa" \
+		>"$WORK/predict-rsa" 2>&1 || rc=$?; } &&
+	[ "$rc" = 2 ] &&
+	grep -q "writer-public takes a P-384 writer key, 192 hex digits" \
+		"$WORK/predict-rsa" &&
+	cp "$WORK/eventlog" "$WORK/eventlog.p384" &&
+	value=$(./$R read | field value) &&
+	sed "s/\"nv_writer_public\":\"$WRITER\"/\"nv_writer_public\":\"$rsa\"/" \
+		"$WORK/eventlog.p384" >"$WORK/eventlog" &&
+	{ ./$R load bar "$PAYLOAD" >"$WORK/load-rsa" 2>&1 || :; } &&
+	cp "$WORK/eventlog.p384" "$WORK/eventlog" &&
+	grep -qx "rc=-19" "$WORK/load-rsa" &&
+	grep -q "eventlog: $refusal" "$WORK/load-rsa" &&
+	[ "$(./$R read | field value)" = "$value" ] &&
+	./$R status | grep -qx "tpm=1 defined=1 written=1 logged=1 anchored=1"
+'
+
 test_expect_success 'an event relabelled after the fact fails although the replay closes' '
 	nonce=0102030405060708090a0b0c0d0e0f10 &&
 	sed "s/\"type\":\"upatch_load\"/\"type\":\"upatch_unload\"/" \

@@ -32,6 +32,7 @@
 #include "malloc.h"
 #include "paths.h"
 #include "seal.h"
+#include "tpm.h"
 
 const char *eventlog_path(void)
 {
@@ -432,7 +433,8 @@ int eventlog_replay(__u8 out[32])
 
 static int init_line(const char *line, size_t len, bool is_init, void *ctx)
 {
-	char writer_public[2 * TPM_WRITER_PUBLIC_LEN + 1];
+	/* Longer than a P-384 key, to tell a key of another type. */
+	char writer_public[2 * TPM_PUBLIC_MAX + 1];
 	char pcr_before[2 * 32 + 1], name[2 * TPM_NAME_LEN + 1];
 	char phase_before[2 * 32 + 1], anchor[2 * 32 + 1], bound_in[8];
 	struct eventlog_init *out = ctx;
@@ -466,10 +468,14 @@ static int init_line(const char *line, size_t len, bool is_init, void *ctx)
 	    hex_decode(pcr_before, out->pcr_before, 32) ||
 	    hex_decode(phase_before, out->phase_before, 32) ||
 	    hex_decode(name, out->name, TPM_NAME_LEN) ||
-	    hex_decode(anchor, out->anchor_digest, 32) || !f[7].seen ||
-	    hex_decode(writer_public, out->writer_public,
-		       sizeof(out->writer_public)))
+	    hex_decode(anchor, out->anchor_digest, 32) || !f[7].seen)
 		return -EINVAL;
+	if (hex_decode(writer_public, out->writer_public,
+		       sizeof(out->writer_public))) {
+		pr_err("eventlog: the init record's writer key is not the P-384 public key expected, %d hex digits",
+		       2 * TPM_WRITER_PUBLIC_LEN);
+		return -EKEYREJECTED;
+	}
 	out->initrd = f[6].seen && !strcmp(bound_in, "initrd");
 	/*
 	 * Records are of one TPM reset unless both carry a count and

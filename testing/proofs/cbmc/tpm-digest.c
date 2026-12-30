@@ -92,11 +92,21 @@ void sha256_free(struct sha256_ctx *ctx)
 
 int sha256_buffer(const void *data, size_t len, __u8 out[32])
 {
+	__CPROVER_assert(__CPROVER_r_ok(data, len), "hashes only its input");
+	__CPROVER_assert(__CPROVER_w_ok(out, 32), "a digest's room");
+	__CPROVER_havoc_slice(out, 32);
+	if (scripted)
+		return script_step('B');
+	return any_result();
+}
+
+int sha384_buffer(const void *data, size_t len, __u8 out[48])
+{
 	const __u8 *bytes = data;
 	int ret;
 
 	__CPROVER_assert(__CPROVER_r_ok(data, len), "hashes only its input");
-	__CPROVER_assert(__CPROVER_w_ok(out, 32), "a digest's room");
+	__CPROVER_assert(__CPROVER_w_ok(out, 48), "a SHA-384 digest's room");
 	if (check_nonce) {
 		nonce_called = true;
 		__CPROVER_assert(len == nonce_size + 4 + 32 +
@@ -116,21 +126,11 @@ int sha256_buffer(const void *data, size_t len, __u8 out[32])
 					 TPM_NV_POLICY_REF[nonce_probe - nonce_size - 36],
 					 "nonce preimage ends with policy reference");
 	}
-	__CPROVER_havoc_slice(out, 32);
-	if (scripted)
-		return script_step('B');
+	__CPROVER_havoc_slice(out, 48);
 	ret = any_result();
 	if (check_nonce)
 		nonce_result = ret;
 	return ret;
-}
-
-int sha384_buffer(const void *data, size_t len, __u8 out[48])
-{
-	__CPROVER_assert(__CPROVER_r_ok(data, len), "hashes only its input");
-	__CPROVER_assert(__CPROVER_w_ok(out, 48), "a SHA-384 digest's room");
-	__CPROVER_havoc_slice(out, 48);
-	return any_result();
 }
 
 int hmac_sha256(const __u8 *key, size_t key_len, const void *data,
@@ -179,7 +179,8 @@ static __u8 *digest(void)
 static void policies(void)
 {
 	__u8 *a = digest(), *b = digest(), *name = any_bytes(TPM_NAME_LEN);
-	__u8 *prev = digest(), *out = digest(), *pub = any_bytes(384);
+	__u8 *pub = any_bytes(TPM_WRITER_PUBLIC_LEN);
+	__u8 *prev = digest(), *out = digest();
 	__u32 cc, index, attrs, hierarchy, mask;
 	__u16 data_size;
 	size_t n_values;
@@ -230,7 +231,7 @@ static void names(void)
 		__CPROVER_assert(len >= 4, "a public area of type and name hash");
 	ek_name(len);
 	if (!tpm_writer_auth_hash(any_bytes(64), nonce_len, digest(),
-				  digest()))
+				  any_bytes(TPM_SHA384_LEN)))
 		__CPROVER_assert(nonce_len && nonce_len <= 64,
 				 "a nonce of 1 to 64 bytes");
 }
@@ -238,7 +239,7 @@ static void names(void)
 static void digest_inputs(void)
 {
 	__u8 selection[TPM_PCR_SELECTION_LEN], *nonce = any_bytes(64);
-	__u8 *cp = digest(), *out = digest();
+	__u8 *cp = digest(), *out = any_bytes(TPM_SHA384_LEN);
 	size_t len, probe;
 	__u32 mask;
 	int ret;

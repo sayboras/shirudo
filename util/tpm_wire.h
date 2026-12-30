@@ -37,7 +37,6 @@ BUILD_BUG_ON_MSG(TPM_NAME_LEN != 2 + TPM_DIGEST_LEN,
 #define TPM_EK_NAME_LEN		(2 + TPM_SHA384_LEN)
 #define TPM_ALG_ECC		0x0023u
 #define TPM_ALG_ECDSA		0x0018u
-#define TPM_ALG_RSASSA		0x0014u
 #define TPM_ALG_NULL		0x0010u
 #define TPM_ALG_CFB		0x0043u
 #define TPM_ECC_NIST_P384	0x0004u
@@ -51,12 +50,15 @@ BUILD_BUG_ON_MSG(TPM_NAME_LEN != 2 + TPM_DIGEST_LEN,
 #define TPM_NV_POLICY_REF		"shirudo-nv-writer-v1"
 #define TPM_WRITER_ATTRS		0x00040072u
 
-void tpm_writer_public(const __u8 modulus[TPM_WRITER_PUBLIC_LEN],
+/* Whether a key is recorded: no point of the curve is all zeros. */
+bool tpm_writer_present(const __u8 public[TPM_WRITER_PUBLIC_LEN]);
+void tpm_writer_public(const __u8 public[TPM_WRITER_PUBLIC_LEN],
 		       __u8 out[TPM_WRITER_AREA_LEN]);
 int tpm_nv_extend_cphash(const __u8 name[TPM_NAME_LEN],
 			 const __u8 event[32], __u8 out[32]) __must_check;
 int tpm_writer_auth_hash(const __u8 *nonce, size_t nonce_len,
-			 const __u8 cphash[32], __u8 out[32]) __must_check;
+			 const __u8 cphash[32],
+			 __u8 out[TPM_SHA384_LEN]) __must_check;
 int tpm_policy_signed(const __u8 prev[32],
 		      const __u8 writer_public[TPM_WRITER_PUBLIC_LEN],
 		      __u8 out[32]) __must_check;

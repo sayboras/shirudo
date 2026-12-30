@@ -16,13 +16,13 @@ trap 'rm -rf "$W"' EXIT
 # Every other algorithm shirudo needs is one libtpms never switches off.
 ALGORITHMS=rsa,hmac,aes,mgf1,keyedhash,xor,sha256,sha384
 ALGORITHMS=$ALGORITHMS,null,oaep,ecdsa,ecdh,kdf1-sp800-56a,kdf2,kdf1-sp800-108
-ALGORITHMS=$ALGORITHMS,ecc,ecc-min-size=256,ecc-nist,symcipher,cfb,cmac,ctr,cbc
+ALGORITHMS=$ALGORITHMS,ecc,ecc-nist,symcipher,cfb,cmac,ctr,cbc
 
 use_tpm() {
 	export SHIRUDO_TPM_TCTI="cmd:exec $(pwd)/helper/tpmsim-cmd $W/$1"
 }
 
-# A TPM in state directory $1 without RSASSA, with the key sizes $2.
+# A TPM in state directory $1 without RSASSA, with the smallest key sizes $2.
 make_tpm() {
 	mkdir "$W/$1" &&
 	printf '{"Name":"custom","Algorithms":"%s"}' "$ALGORITHMS,$2" \
@@ -58,29 +58,37 @@ test_expect_success 'a TPM that cannot be opened is not checked, and does not pa
 	template_check detail | grep -q "^not checked, "
 '
 
-make_tpm probe rsa-min-size=2048,aes-min-size=128
+make_tpm probe ecc-min-size=256,rsa-min-size=2048,aes-min-size=128
 if ! ./helper/tpmsim-cmd "$W/probe" </dev/null 2>/dev/null; then
 	echo "# libtpms takes no profile: no TPM to refuse a template"
 	test_done
 fi
 
-test_expect_success 'a refused template fails the check with its name and algorithm' '
-	make_tpm no-rsassa rsa-min-size=2048,aes-min-size=128 &&
+test_expect_success 'a TPM without RSASSA takes every template' '
+	make_tpm no-rsassa ecc-min-size=256,rsa-min-size=2048,aes-min-size=128 &&
 	use_tpm no-rsassa &&
 	preflight &&
-	[ "$(template_check result)" = fail ] &&
-	template_check detail |
-		grep -qx "the TPM refused: NV writer, RSA-3072 with RSASSA and SHA-256 (rc=0x[0-9a-f]*)"
+	[ "$(template_check result)" = ok ]
 '
 
-test_expect_success 'two refused templates are both named, the session key among them' '
-	make_tpm no-aes128 rsa-min-size=3072,aes-min-size=256 &&
+test_expect_success 'a refused template fails the check with its name and algorithm' '
+	make_tpm no-aes128 ecc-min-size=256,rsa-min-size=3072,aes-min-size=256 &&
 	use_tpm no-aes128 &&
 	preflight &&
 	[ "$(template_check result)" = fail ] &&
-	template_check detail | grep -q "NV writer, RSA-3072 with RSASSA" &&
+	template_check detail |
+		grep -qx "the TPM refused: session key, ECC P-384 with AES-128-CFB (rc=0x[0-9a-f]*)"
+'
+
+test_expect_success 'every refused template is named, the NV writer among them' '
+	make_tpm no-p384 ecc-min-size=521,rsa-min-size=2048,aes-min-size=128 &&
+	use_tpm no-p384 &&
+	preflight &&
+	[ "$(template_check result)" = fail ] &&
+	template_check detail | grep -q "NV writer, ECC P-384 with ECDSA and SHA-384" &&
 	template_check detail | grep -q "session key, ECC P-384 with AES-128-CFB" &&
-	! template_check detail | grep -q "attestation key\|endorsement key"
+	template_check detail | grep -q "attestation key, ECC P-384 with ECDSA and SHA-384" &&
+	template_check detail | grep -q "endorsement key, ECC P-384 with AES-256-CFB"
 '
 
 test_done

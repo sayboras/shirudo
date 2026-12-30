@@ -3,8 +3,9 @@
 #ifndef SHIRUDO_TPM_TYPES_H
 #define SHIRUDO_TPM_TYPES_H
 
-#define TPM_WRITER_PUBLIC_LEN		384
-#define TPM_WRITER_SIGNATURE_LEN	384
+/* The NV writer on P-384: the point as x and y, a signature as r and s. */
+#define TPM_WRITER_PUBLIC_LEN		96
+#define TPM_WRITER_SIGNATURE_LEN	96
 #define TPM_WRITER_AREA_LEN		(24 + TPM_WRITER_PUBLIC_LEN)	/* TPMT_PUBLIC */
 #define TPM_NAME_LEN			34	/* nameAlg and a SHA-256 */
 #define TPM_CC_NV_EXTEND		0x00000136u
