@@ -2272,7 +2272,8 @@ prerequisite scripts or skip the normal build and VM setup.
 CI. The test target holds 104 upatches, so at most 103 load beside
 ``java-agent``, and at 103 the test also checks that the next one is
 refused. Each load and unload is a TPM extend, about 2.7 s in the test
-VM, so a run of 103 takes about ten minutes:
+VM when the NV writer key was RSA-3072, so a run of 103 takes about ten
+minutes:
 
 .. code-block:: console
 

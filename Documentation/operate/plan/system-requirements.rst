@@ -388,7 +388,7 @@ TPM
    * - SHA-256 PCR bank
      - shirudo reads PCRs 9 and 11 and the config PCR in the SHA-256
        bank and extends PCR 9 and the config PCR there.
-   * - RSA-3072 primary keys with RSASSA and SHA-256 in the owner
+   * - ECC NIST P-384 primary keys with ECDSA and SHA-384 in the owner
        hierarchy
      - The key that authorizes writes to the register through
        ``TPM2_PolicySigned``.
@@ -409,6 +409,12 @@ TPM
    * - Owner hierarchy authorization, if set, in ``tpm.owner_auth``
      - shirudo defines the NV index and the writer key under the owner
        hierarchy. See :doc:`/reference/configuration`.
+
+Before the first enforcing boot, run ``shirudo init --check-only`` on the
+target. Its ``tpm2_key_templates`` check asks the TPM for the algorithms
+of every key in this table and names each one the TPM refuses. It does
+not test the hierarchies' authorization or the NV index
+(:ref:`init-tpm-templates`).
 
 A virtual TPM at a public cloud provider has to meet the same
 requirements. :ref:`tpm-cloud-providers` lists what four providers
