@@ -341,6 +341,24 @@ unit tests offline with the pinned Rust toolchain.
        Mixed Beefiles exercise signed load and unload pairs, Rust
        toolchain metadata, and the ``--vmlinux`` checks for Rust-only and
        prebuilt-only packages.
+   * - ``t3024-go-build``
+     - A ``.bpf.go`` input without ``--experimental-go``, the option with
+       another input, a plain ``.go`` input, and the C, Rust and config
+       options with a ``.bpf.go`` input are refused. A helper built for
+       ``/usr/bin/tinygo``, on a host without a TinyGo there, names the
+       pinned release and ``SHIRUDO_TINYGO_PATH``. With a helper built
+       for the TinyGo stub of :src:`testing/fixtures/tinygo-stub/` and
+       the cargo-built ``bpf-go-build``, the stub's IR goes through the
+       driver into a signed upatch, beside the input or under ``-o``,
+       ``--name`` and ``--emit-artifacts``, and two builds of one source
+       give the same object. A TinyGo of another version, one whose
+       version only starts with the pinned one, one with a newer LLVM
+       than ``llc`` and a TinyGo that fails are refused. The helper
+       removes the ``/tmp/shirudo-go-*`` work directory of every build
+       that reaches the stub. When a signal kills the driver, the stub
+       runs on and writes in the work directory again, and the helper
+       returns only after the stub has exited and the directory is
+       gone. Without that helper these cases skip.
    * - ``t3101-target-fixtures``
      - Prebuilt fixtures load and unload, foreign and own-keyring
        fixtures are refused, a map fixture exports.
@@ -2670,6 +2688,12 @@ Commands and procedures
 - Completion against the parsers. :src:`completion/shirudo.bash` keeps its
   option lists by hand, and no test compares them with the options the
   commands accept.
+- A Go build with TinyGo, and a Go upatch on a target. ``t3024`` runs
+  the stub of :src:`testing/fixtures/tinygo-stub/` in place of TinyGo,
+  and no CI job installs TinyGo. No test builds the programs of
+  :src:`testing/fixtures/go/`: :src:`testing/fixtures/go/run.sh` builds
+  them with a TinyGo and loads them in a guest, and a person runs it.
+  No test loads a upatch built from Go through the signed loader.
 
 Units and boot
 ~~~~~~~~~~~~~~
