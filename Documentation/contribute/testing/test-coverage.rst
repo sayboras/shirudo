@@ -2691,8 +2691,10 @@ Commands and procedures
 - A Go build with TinyGo, and a Go upatch on a target. ``t3024`` runs
   the stub of :src:`testing/fixtures/tinygo-stub/` in place of TinyGo,
   and no CI job installs TinyGo. No test builds the programs of
-  :src:`testing/fixtures/go/`: :src:`testing/fixtures/go/run.sh` builds
-  them with a TinyGo and loads them in a guest, and a person runs it.
+  :src:`testing/fixtures/go/` or the ``.bpf.go`` examples of
+  :src:`upatches/`: :src:`testing/fixtures/go/run.sh` builds them with a
+  TinyGo, compares the programs, maps and settings of each example with
+  those of its C source and loads them in a guest, and a person runs it.
   No test loads a upatch built from Go through the signed loader.
 
 Units and boot

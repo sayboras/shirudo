@@ -36,7 +36,8 @@ Source file
   checkout it takes ``shirudo/bpf/go`` under the data directory
   ``shirudo-build`` was installed with. It downloads no module.
 - It ends with ``func main() {}``, which the build drops. Its body is
-  empty, or reads the settings that no program reads.
+  empty, or reads the settings that no program reads, as
+  :ref:`go-decoders` shows.
 - Its package variables have constant initial values, and it has no
   ``init()``: a BPF object has no code that runs before its programs.
 - It declares no license.
@@ -206,7 +207,9 @@ a program nor ``main()`` reads, without a message.
 
 A config upatch is written in C: ``shirudo build`` refuses
 ``--config-base`` with a ``.bpf.go`` input. A Go upatch can be the base
-of one.
+of one. :src:`upatches/app-sandbox/app-sandbox.bpf.go` declares the
+outer map that :src:`upatches/app-sandbox/policy/app-sandbox-policy.bpf.c`
+fills.
 
 ``bpm build`` takes no ``.bpf.go`` source in a Beefile yet. To set a
 setting with a ``[[upatches.rodata]]`` entry, build the object first and
@@ -217,6 +220,28 @@ name it as the source. ``shirudo build --experimental-go
 takes a ``[[upatches.rodata]]`` entry with ``symbol = "deny_uid"``, as
 :doc:`/reference/formats/beefile` describes, and ``bpm build`` writes
 the generated value into the object before it signs it.
+
+.. _go-decoders:
+
+Decoders
+--------
+
+``bpf.LuaDecoder(<upatch>, <map>, <source>, <signal>)`` returns the
+manifest that binds a Lua decoder to a map, as ``SHIRUDO_LUA_DECODER``
+does in C (:doc:`/upatches/write/decoders`). The signal is
+``bpf.DecoderExportLog`` or ``bpf.DecoderExportMetric``:
+
+.. literalinclude:: ../../../upatches/kernel-obs/userns-unshare-counter.bpf.go
+   :language: go
+   :start-at: //go:section .rodata
+   :end-before: type
+
+No program reads the manifest, so ``main()`` reads one of its fields
+with ``runtime/volatile``, which keeps the variable in the object:
+
+.. literalinclude:: ../../../upatches/kernel-obs/userns-unshare-counter.bpf.go
+   :language: go
+   :start-at: func main()
 
 Library
 -------

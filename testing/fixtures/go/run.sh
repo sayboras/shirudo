@@ -3,13 +3,15 @@
 # Copyright (c) 2026 Authors of shirudo
 #
 # testing/fixtures/go/run.sh -- build the Go fixtures beside this script
-# with a real TinyGo and check the objects. The tests run a TinyGo stub,
+# and the Go examples of upatches/ with a real TinyGo and check the
+# objects. The tests run a TinyGo stub,
 # and no CI job has TinyGo, so this script is the check of the fixtures,
 # of bpf/go/ and of what bpf-go-build makes of TinyGo's output. It builds
-# each fixture twice through bpf-go-build. The two objects must be the
-# same, hold the programs, maps and settings the fixture declares, and
-# none of the shim's functions. With KERNEL_DIR, a guest of that kernel
-# then loads each object, so that its verifier checks them.
+# each source twice through bpf-go-build. The two objects must be the
+# same and hold none of the shim's functions. A fixture must define the
+# programs, maps and settings listed below, an example those of the C
+# source beside it, no more and no fewer. With KERNEL_DIR, a guest of
+# that kernel then loads each object, so that its verifier checks them.
 #
 #   TINYGO=<tinygo> [KERNEL_DIR=<dir>] testing/fixtures/go/run.sh
 #
@@ -84,10 +86,10 @@ trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 work=$(mktemp -d)
 
-# build <fixture> <object>
+# build <source> <object>
 build() {
 	mkdir "$work/build"
-	"$driver" "$PWD/testing/fixtures/go/$1.bpf.go" "$2" "$work/build" \
+	"$driver" "$PWD/$1" "$2" "$work/build" \
 		"$PWD/bpf/go" "$vmlinux_h" "$PWD/vendor/libbpf" "$PWD/bpf/lib" \
 		"$TINYGO" "$(command -v go)" "$(command -v clang)" \
 		"$(command -v llvm-link)" "$(command -v opt)" \
@@ -95,17 +97,33 @@ build() {
 	rmdir "$work/build"
 }
 
+# build_twice <source> <name>: the object and its symbols
+build_twice() {
+	object=$work/objs/$2.o
+	build "$1" "$object"
+	build "$1" "$work/again.o"
+	cmp -s "$object" "$work/again.o" ||
+		die "two builds of $2 give different objects"
+	LC_ALL=C "$readelf" -sW "$object" >"$work/symbols"
+	if grep -q '__shirudo_go_' "$work/symbols"; then
+		die "$2: the object holds a function of the shim"
+	fi
+}
+
+# The programs, maps and settings an object defines.
+defined() {
+	LC_ALL=C "$readelf" -sW "$1" | awk '
+		($4 == "FUNC" || $4 == "OBJECT") && $5 == "GLOBAL" && $7 != "UND" {
+			print $4, $8
+		}' | LC_ALL=C sort
+}
+
 mkdir "$work/objs"
 count=0
 for source in testing/fixtures/go/*.bpf.go; do
 	fixture=${source##*/}
 	fixture=${fixture%.bpf.go}
-	object=$work/objs/$fixture.o
-	build "$fixture" "$object"
-	build "$fixture" "$work/again.o"
-	cmp -s "$object" "$work/again.o" ||
-		die "two builds of $fixture give different objects"
-	LC_ALL=C "$readelf" -sW "$object" >"$work/symbols"
+	build_twice "$source" "$fixture"
 	for name in $(names "$fixture"); do
 		case $name in
 		main.*) binding=LOCAL ;;
@@ -115,15 +133,29 @@ for source in testing/fixtures/go/*.bpf.go; do
 			"$work/symbols" ||
 			die "$fixture: the object defines no $name"
 	done
-	if grep -q '__shirudo_go_' "$work/symbols"; then
-		die "$fixture: the object holds a function of the shim"
-	fi
 	count=$((count + 1))
 done
 [ "$count" -gt 0 ] || die "no fixture in testing/fixtures/go"
 
+find upatches -name '*.bpf.go' | LC_ALL=C sort >"$work/examples"
+while IFS= read -r source; do
+	example=${source##*/}
+	example=${example%.bpf.go}
+	c=${source%.go}.c
+	[ -r "$c" ] || die "$source has no $c beside it"
+	build_twice "$source" "$example"
+	clang -target bpf -mcpu=v4 -fno-jump-tables -O2 -g \
+		-Wno-missing-declarations -Ivendor/linux -Ivendor/libbpf \
+		-Ibpf/lib -c "$c" -o "$work/c.o"
+	defined "$work/c.o" >"$work/c.names"
+	defined "$object" >"$work/go.names"
+	diff "$work/c.names" "$work/go.names" >&2 ||
+		die "$example: the C and the Go object define other symbols"
+	count=$((count + 1))
+done <"$work/examples"
+
 if [ -z "$kernel_dir" ]; then
-	printf 'run.sh: %d fixtures built, none loaded: KERNEL_DIR is not set\n' \
+	printf 'run.sh: %d programs built, none loaded: KERNEL_DIR is not set\n' \
 		"$count"
 	exit 0
 fi
@@ -196,10 +228,10 @@ grep -q '^RESULT end$' "$work/results" || {
 }
 if grep -q '^RESULT .*: FAIL$' "$work/results"; then
 	cat "$work/results" >&2
-	die "the kernel of $kernel_dir refuses a fixture"
+	die "the kernel of $kernel_dir refuses a program"
 fi
 loaded=$(grep -c '^RESULT .*: pass$' "$work/results")
 [ "$loaded" -eq "$count" ] ||
-	die "the guest loaded $loaded of $count fixtures"
-printf 'run.sh: %d fixtures built and loaded by the kernel of %s\n' \
+	die "the guest loaded $loaded of $count programs"
+printf 'run.sh: %d programs built and loaded by the kernel of %s\n' \
 	"$count" "$kernel_dir"

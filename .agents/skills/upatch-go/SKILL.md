@@ -129,9 +129,11 @@ make -f Makefile.shirudo bpf-rs-driver
 TINYGO=<tinygo> KERNEL_DIR=<dir> testing/fixtures/go/run.sh
 ```
 
-It builds each fixture of `testing/fixtures/go/` twice, compares the two
-objects, checks that each holds the programs, maps and settings the
-script lists for it, and loads them in a guest of the kernel whose
+It builds each fixture of `testing/fixtures/go/` and each `.bpf.go` of
+`upatches/` twice, compares the two objects, checks that a fixture holds
+the programs, maps and settings the script lists for it and an example
+exactly those of the `.bpf.c` beside it, and loads them in a guest of
+the kernel whose
 `bzImage` is in `<dir>`, `artifacts/bpf-next-kernel-debs` for the
 bpf-next kernel. A new fixture gets its names in `names()` of the
 script.
