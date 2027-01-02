@@ -80,8 +80,9 @@ define i32 @prog_kfunc(ptr %ctx) section "tp_btf/d" {
 declare void @llvm.trap()
 "#;
 
-/// The object llc makes of `IR`, or `None` without llc.
-fn object() -> Option<Vec<u8>> {
+/// The object llc makes of `IR`, or `None` without llc. The tests run at
+/// the same time, so each gives its files a `name` of its own.
+fn object(name: &str) -> Option<Vec<u8>> {
     let llc = std::env::var_os("LLC").unwrap_or_else(|| "llc".into());
     if !Command::new(&llc)
         .arg("--version")
@@ -92,8 +93,8 @@ fn object() -> Option<Vec<u8>> {
         return None;
     }
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
-    let ll = dir.join("undefined.ll");
-    let obj = dir.join("undefined.o");
+    let ll = dir.join(format!("{name}.ll"));
+    let obj = dir.join(format!("{name}.o"));
     std::fs::write(&ll, IR).unwrap();
     let status = Command::new(&llc)
         .args(["-march=bpfel", "-mcpu=v4", "-O=2", "-filetype=obj", "-o"])
@@ -107,7 +108,7 @@ fn object() -> Option<Vec<u8>> {
 
 #[test]
 fn names_the_function_that_refers_to_each_undefined_symbol() {
-    let Some(obj) = object() else {
+    let Some(obj) = object("undefined-references") else {
         return;
     };
     let refs = undefined_references(&obj).unwrap();
@@ -120,7 +121,7 @@ fn names_the_function_that_refers_to_each_undefined_symbol() {
 
 #[test]
 fn refuses_every_undefined_symbol_but_the_shims_ksyms() {
-    let Some(obj) = object() else {
+    let Some(obj) = object("undefined-refusals") else {
         return;
     };
     let mut got = refusals(&obj, &["bpf_task_from_pid".into()]).unwrap();
