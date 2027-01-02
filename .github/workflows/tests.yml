@@ -367,6 +367,13 @@ jobs:
           path: build/host-libtpms
           key: host-libtpms-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/vm-toolchain.sh', '.github/scripts/install-libtpms.sh') }}
 
+      # The main end-to-end shard saves the images.
+      - name: Restore the test VM images
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/test-vm/cache
+          key: test-vm-runtime-and-operator-${{ hashFiles('testing/vm/runtime-packages', 'testing/vm/operator-packages', 'testing/vm/prepare-runtime.sh', 'testing/vm/build-bundle.sh', 'testing/vm/arch.sh', '.github/scripts/install-clang.sh', '.github/scripts/install-static-libcrypto-deps.sh', 'testing/container/Containerfile', 'testing/container/packages', 'Makefile.target-deps') }}
+
       - name: Prepare the test environment
         env:
           KERNEL_CI_ARTIFACT_DIR: ${{ format('{0}/build/kernel-ci-artifact', github.workspace) }}
@@ -378,8 +385,19 @@ jobs:
           go-version: 1.27.5
           cache: false
 
-      - name: Build and load the Go upatches
+      - name: Build, load and test the Go upatches
+        id: suite
         run: .github/scripts/go-upatches.sh
+
+      - name: Upload guest logs
+        if: always() && steps.suite.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: guest-logs-go-upatches
+          path: |
+            build/test-vm/vms/*/result
+            build/test-vm/vms/*/console.log
+          if-no-files-found: ignore
 
   backend:
     name: Backend SQL tests

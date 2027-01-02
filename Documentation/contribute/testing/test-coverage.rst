@@ -602,6 +602,13 @@ unit tests offline with the pinned Rust toolchain.
        --bpf`` in its parse phase as ``parser_rejected`` with
        ``ENOEXEC``, and adds no pin, no archive and no eventlog line; its
        program loaded with ``bpf()`` is refused as ``LoadNotLoader``.
+   * - ``t3132-go-upatches``
+     - With the signed Go versions in place of the C ones, ``t3115``,
+       ``t3116``, ``t3117`` and ``t3121-java-watch`` pass, and the
+       user-namespace counter counts and unloads. The eventlog holds a
+       load and an unload of each Go payload and matches the register.
+       It runs in the ``Go upatches`` job, and elsewhere only with
+       ``TEST_VM_GO_OBJECTS``.
    * - ``t3121-rust-upatches``
      - Functional CI shard 1 builds four Rust fixtures with Rust
        nightly-2026-09-17. The upatch guest checks socket and file denials, the
@@ -2691,14 +2698,15 @@ Commands and procedures
 - Completion against the parsers. :src:`completion/shirudo.bash` keeps its
   option lists by hand, and no test compares them with the options the
   commands accept.
-- A Go upatch on a target. The ``Go upatches`` job builds the programs
-  of :src:`testing/fixtures/go/` and the ``.bpf.go`` examples of
+- Every Go upatch on a target. The ``Go upatches`` job builds the
+  programs of :src:`testing/fixtures/go/` and the ``.bpf.go`` examples of
   :src:`upatches/` with TinyGo, compares the programs, maps and settings
   of each example with those of its C source and loads them unsigned in a
-  guest. It attaches none of them, and no test loads a upatch built from
-  Go through the signed loader. ``shirudo build`` itself is tested by
-  ``t3024`` with the stub of :src:`testing/fixtures/tinygo-stub/` in place
-  of TinyGo.
+  guest. ``t3132`` signs and attaches five of the examples; the others
+  are never attached. ``shirudo build`` itself is tested by ``t3024``
+  with the stub of :src:`testing/fixtures/tinygo-stub/` in place of
+  TinyGo. All of this runs on x86-64: no test loads a Go upatch on arm64
+  or riscv64.
 
 Units and boot
 ~~~~~~~~~~~~~~

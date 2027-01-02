@@ -7,7 +7,7 @@
 # examples of upatches/ with the TinyGo that Makefile.version pins, and
 # a guest of the staged test kernel loads them. t3024-go-build then
 # tests the helper, built for the TinyGo stub, without leaving out a
-# case.
+# case, and t3132-go-upatches the signed Go examples on a target.
 #
 #   .github/scripts/go-upatches.sh
 #
@@ -26,6 +26,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 work=
 cleanup() {
+	sudo chown -R "$(id -u):$(id -g)" . || true
 	[ -z "$work" ] || rm -rf "$work" || true
 }
 trap cleanup EXIT
@@ -39,6 +40,21 @@ fetch() {
 	mkdir "$3"
 	tar -C "$3" -xzf "$work/archive"
 	rm "$work/archive"
+}
+
+# run_test <name> <command>...: run a test that may not skip a case
+run_test() {
+	name=$1
+	shift
+	status=0
+	"$@" >"$work/log" 2>&1 || status=$?
+	cat "$work/log"
+	[ "$status" -eq 0 ] || exit "$status"
+	if grep -q '# SKIP' "$work/log" ||
+		! grep -Eq '^(\[test-vm\] test: )?ok ' "$work/log"; then
+		echo "go-upatches: $name left out its cases" >&2
+		exit 1
+	fi
 }
 
 tinygo_version=$(sed -n 's/^SHIRUDO_TINYGO_VERSION ?= //p' Makefile.version)
@@ -60,7 +76,9 @@ rustup toolchain install "$(make -s rust-version)" --profile minimal
 make -j"$(nproc)"
 make -f Makefile.shirudo bpf-rs-driver
 
+mkdir "$work/objects"
 TINYGO=$work/tinygo/tinygo/bin/tinygo KERNEL_DIR=$kernel \
+	OBJECTS_DIR=$work/objects \
 	testing/fixtures/go/run.sh
 
 # The signed loader's maps count against the limit on locked memory.
@@ -69,12 +87,11 @@ stub=$PWD/testing/fixtures/tinygo-stub
 export SHIRUDO_TINYGO_PATH="$stub/tinygo" SHIRUDO_GO_PATH="$stub/go" \
 	SHIRUDO_BPF_GO_BUILD_PATH="$PWD/vendor/bpf-rs/target/release/bpf-go-build"
 rm -f tools/shirudo-build/compile.o
-status=0
-make -C testing functional/upatch VM=0 TEST_FILTER='^t3024-go-build' \
-	>"$work/t3024" 2>&1 || status=$?
-cat "$work/t3024"
-[ "$status" -eq 0 ] || exit "$status"
-if grep -q '# SKIP' "$work/t3024" || ! grep -q '^ok ' "$work/t3024"; then
-	echo 'go-upatches: t3024-go-build left out its cases' >&2
-	exit 1
-fi
+run_test t3024-go-build \
+	make -C testing functional/upatch VM=0 TEST_FILTER='^t3024-go-build'
+
+# As in tests.sh: sudo drops LD_LIBRARY_PATH and replaces PATH.
+run_test t3132-go-upatches \
+	sudo -E env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" \
+	TEST_VM_TIMEOUT=900 TEST_VM_GO_OBJECTS="$work/objects" \
+	make -C testing vm-test-upatch TEST_FILTER='^t3132-go-upatches'

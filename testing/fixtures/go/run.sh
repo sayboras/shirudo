@@ -13,14 +13,17 @@
 # source beside it, no more and no fewer. With KERNEL_DIR, a guest of
 # that kernel then loads each object, so that its verifier checks them.
 #
-#   TINYGO=<tinygo> [KERNEL_DIR=<dir>] testing/fixtures/go/run.sh
+#   TINYGO=<tinygo> [KERNEL_DIR=<dir>] [OBJECTS_DIR=<dir>] \
+#   	testing/fixtures/go/run.sh
 #
 # TINYGO is the TinyGo release Makefile.version pins. BPF_GO_BUILD is the
 # driver, vendor/bpf-rs/target/release/bpf-go-build unless set, which
 # make -f Makefile.shirudo bpf-rs-driver builds. KERNEL_DIR holds the
 # bzImage of a staged test kernel, as artifacts/bpf-next-kernel-debs does.
 # The guest step runs on x86-64 with KVM and needs qemu-system-x86_64,
-# cpio and bpftool.
+# cpio and bpftool. OBJECTS_DIR, an existing directory, takes the objects
+# as <name>.bpf.o with the decoders of the examples, which is what
+# TEST_VM_GO_OBJECTS of the test VM's bundle names.
 
 set -eu
 
@@ -41,6 +44,7 @@ need() {
 : "${TINYGO:?set TINYGO to the pinned TinyGo}"
 driver=${BPF_GO_BUILD:-$PWD/vendor/bpf-rs/target/release/bpf-go-build}
 kernel_dir=${KERNEL_DIR:-}
+objects_dir=${OBJECTS_DIR:-}
 readelf=${READELF:-readelf}
 vmlinux_h=$PWD/vendor/linux/vmlinux.h
 
@@ -51,6 +55,7 @@ esac
 [ -x "$TINYGO" ] || die "cannot execute $TINYGO"
 [ -x "$driver" ] || die "no driver at $driver; run make -f Makefile.shirudo bpf-rs-driver"
 [ -r "$vmlinux_h" ] || die "no $vmlinux_h; run make"
+[ -z "$objects_dir" ] || [ -d "$objects_dir" ] || die "no directory $objects_dir"
 need "$readelf" binutils
 need go go
 need clang clang
@@ -167,6 +172,19 @@ grep -q 'undefined: bpf.PtRegsX86' "$work/error" || {
 	die "no message about PtRegsX86 in a build for another architecture"
 }
 rmdir "$work/build"
+
+if [ -n "$objects_dir" ]; then
+	mkdir -p "$objects_dir/decoders"
+	for object in "$work"/objs/*.o; do
+		name=${object##*/}
+		cp "$object" "$objects_dir/${name%.o}.bpf.o"
+	done
+	while IFS= read -r source; do
+		for decoder in "${source%/*}"/decoders/*.lua; do
+			[ ! -e "$decoder" ] || cp "$decoder" "$objects_dir/decoders/"
+		done
+	done <"$work/examples"
+fi
 
 if [ -z "$kernel_dir" ]; then
 	printf 'run.sh: %d programs built, none loaded: KERNEL_DIR is not set\n' \

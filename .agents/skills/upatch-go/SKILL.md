@@ -125,17 +125,19 @@ the `Go upatches` job of CI does:
 
 ```sh
 make -f Makefile.shirudo bpf-rs-driver
-TINYGO=<tinygo> KERNEL_DIR=<dir> testing/fixtures/go/run.sh
+TINYGO=<tinygo> KERNEL_DIR=<dir> OBJECTS_DIR=<objects> testing/fixtures/go/run.sh
+make -C testing vm-test-upatch TEST_FILTER='^t3132-' TEST_VM_GO_OBJECTS=<objects>
 ```
 
-It builds each fixture of `testing/fixtures/go/` and each `.bpf.go` of
-`upatches/` twice, compares the two objects, checks that a fixture holds
-the programs, maps and settings the script lists for it and an example
-exactly those of the `.bpf.c` beside it, and loads them in a guest of
-the kernel whose
-`bzImage` is in `<dir>`, `artifacts/bpf-next-kernel-debs` for the
-bpf-next kernel. A new fixture gets its names in `names()` of the
-script.
+The last command runs the tests of the C upatches against signed Go
+versions on a target; `<objects>` is an absolute path of a directory
+that exists. `run.sh` builds each fixture of `testing/fixtures/go/` and
+each `.bpf.go` of `upatches/` twice, compares the two objects, checks
+that a fixture holds the programs, maps and settings the script lists
+for it and an example exactly those of the `.bpf.c` beside it, and loads
+them in a guest of the kernel whose `bzImage` is in `<dir>`,
+`artifacts/bpf-next-kernel-debs` for the bpf-next kernel. A new fixture
+gets its names in `names()` of the script.
 
 ## Change the library
 
