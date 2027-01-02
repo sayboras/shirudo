@@ -78,7 +78,7 @@ for t in "$dir"/t[0-9]1[0-9][0-9]-*.sh; do
 	# end2end/host.sh runs t9109 to t9115 and t9121 to t9135 itself, on the
 	# host after node A's suite, against fresh edge nodes and nodes B.
 	case "$t" in
-	upatch/t3121-rust-upatches.sh)
+	functional/upatch/t3121-rust-upatches.sh)
 		[ "${SHIRUDO_TEST_RUST_UPATCHES:-0}" = 1 ] || continue ;;
 	functional/upatch/t3132-go-upatches.sh)
 		[ "${SHIRUDO_TEST_GO_UPATCHES:-0}" = 1 ] || continue ;;
