@@ -36,7 +36,8 @@ program uses.
 - Read the arguments of tp_btf, fentry, fexit, fmod_ret and lsm programs
   with `bpf.Arg(ctx, n)` and `bpf.ArgPointer(ctx, n)`, `n` a constant.
   The lsm and fmod_ret result so far is the slot after the last
-  argument. A kprobe or uprobe program reads `(*bpf.PtRegsX86)(ctx)`.
+  argument. A kprobe or uprobe program reads `(*bpf.PtRegsX86)(ctx)`,
+  which is undefined in a build for an arm64 or riscv64 `vmlinux.h`.
 - Read a kernel struct field through a function without a body named
   `//export core_read.<struct>.<member>`, or `core_load.` for a pointer
   the verifier knows the type of, whose result a kfunc or

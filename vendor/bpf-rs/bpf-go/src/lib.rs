@@ -29,6 +29,11 @@ pub const TINYGO_OPT: &str = "-opt=2";
 pub const TARGET_JSON: &str = r#"{"inherits": ["maixbit"], "gc": "none", "scheduler": "none", "default-stack-size": 512}
 "#;
 
+/// The build tag that leaves `PtRegsX86` out of the Go library. A
+/// program that uses it then fails to compile, as the C of
+/// `PT_REGS_PARM1()` does, instead of reading the wrong registers.
+pub const NOT_X86_64_TAG: &str = "-tags=bpf_not_x86_64";
+
 /// The name of the program's copy in the module TinyGo builds. Go reads a
 /// file name for build rules: it skips a name that starts with `_` or
 /// `.`, and builds one with `_<GOOS>` or `_<GOARCH>` before its first dot
@@ -283,6 +288,15 @@ pub fn check_reproducible(object: &[u8], work_dir: &Path) -> Result<(), String> 
     ))
 }
 
+/// Whether `vmlinux_h` describes an x86-64 kernel: only its `struct
+/// pt_regs` has an `orig_ax`.
+pub fn is_x86_64(vmlinux_h: &str) -> bool {
+    vmlinux_h
+        .split_once("\nstruct pt_regs {\n")
+        .and_then(|(_, rest)| rest.split_once("\n};"))
+        .is_some_and(|(members, _)| members.contains(" orig_ax;"))
+}
+
 impl Build<'_> {
     fn path(&self, name: &str) -> PathBuf {
         self.work_dir.join(name)
@@ -339,8 +353,13 @@ impl Build<'_> {
             .arg("-target")
             .arg(&target)
             .args(["-panic=trap", TINYGO_OPT, "-o"])
-            .arg(&program)
-            .arg(".");
+            .arg(&program);
+        let vmlinux_h = fs::read_to_string(self.vmlinux_h)
+            .map_err(|e| format!("cannot read {}: {e}", self.vmlinux_h.display()))?;
+        if !is_x86_64(&vmlinux_h) {
+            cmd.arg(NOT_X86_64_TAG);
+        }
+        cmd.arg(".");
         run(&mut cmd)?;
         Ok(program)
     }

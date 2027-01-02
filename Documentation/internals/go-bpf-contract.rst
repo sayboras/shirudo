@@ -113,7 +113,10 @@ Steps
      - ``mod/``
    * - 2
      - ``tinygo build -target target.json -panic=trap -opt=2 -o
-       program.ll .`` in ``mod/``.
+       program.ll .`` in ``mod/``. When ``struct pt_regs`` of
+       ``<vmlinux.h>`` has no ``orig_ax``, as on arm64 and riscv64, the
+       driver adds ``-tags=bpf_not_x86_64``, which leaves
+       ``bpf.PtRegsX86`` out of the library.
      - ``target.json``, ``program.ll``, the caches of TinyGo and Go
    * - 3
      - The first pass, on TinyGo's IR.

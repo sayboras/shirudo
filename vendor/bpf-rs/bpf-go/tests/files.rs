@@ -4,7 +4,7 @@
 //! The files the driver writes besides the IR: the program's copy, go.mod
 //! and the output.
 
-use bpf_go::{check_reproducible, go_mod, program_go, write_output};
+use bpf_go::{check_reproducible, go_mod, is_x86_64, program_go, write_output};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -53,6 +53,18 @@ fn refuses_an_object_that_names_the_work_directory() {
     let named = b"\x7fELF /tmp/shirudo-go-AbCdEf/mod/probe.bpf.go";
     let e = check_reproducible(named, work).unwrap_err();
     assert!(e.contains("would differ from build to build"), "{e}");
+}
+
+#[test]
+fn tells_an_x86_64_kernel_by_its_registers() {
+    let header = |members: &str| {
+        format!("struct a {{\n\tlong orig_ax;\n}};\n\nstruct pt_regs {{\n{members}\n}};\n")
+    };
+    assert!(is_x86_64(&header(
+        "\tunsigned long di;\n\tunsigned long orig_ax;"
+    )));
+    assert!(!is_x86_64(&header("\tu64 regs[31];\n\ts32 syscallno;")));
+    assert!(!is_x86_64("struct a {\n\tlong orig_ax;\n};\n"));
 }
 
 #[test]

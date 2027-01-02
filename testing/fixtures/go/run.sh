@@ -94,7 +94,7 @@ build() {
 		"$PWD/bpf/go" "$vmlinux_h" "$PWD/vendor/libbpf" "$PWD/bpf/lib" \
 		"$TINYGO" "$(command -v go)" "$(command -v clang)" \
 		"$(command -v llvm-link)" "$(command -v opt)" \
-		"$(command -v llc)"
+		"$(command -v llc)" || return
 	rmdir "$work/build"
 }
 
@@ -154,6 +154,19 @@ while IFS= read -r source; do
 		die "$example: the C and the Go object define other symbols"
 	count=$((count + 1))
 done <"$work/examples"
+
+# A kernel header without the registers of x86-64 refuses PtRegsX86.
+sed 's/ orig_ax;/ other;/' "$vmlinux_h" >"$work/vmlinux.h"
+if (vmlinux_h=$work/vmlinux.h &&
+	build upatches/tls-pqc-kex/tls-pqc-kex.bpf.go "$work/again.o") \
+	>"$work/error" 2>&1; then
+	die "PtRegsX86 builds for a kernel that is not x86-64"
+fi
+grep -q 'undefined: bpf.PtRegsX86' "$work/error" || {
+	cat "$work/error" >&2
+	die "no message about PtRegsX86 in a build for another architecture"
+}
+rmdir "$work/build"
 
 if [ -z "$kernel_dir" ]; then
 	printf 'run.sh: %d programs built, none loaded: KERNEL_DIR is not set\n' \

@@ -89,7 +89,10 @@ it does not know. A serializer converts its context to
 A ``kprobe`` or ``uprobe`` program converts its context to
 ``*bpf.PtRegsX86``, the registers of x86-64. The first six arguments of
 the function are in ``Di``, ``Si``, ``Dx``, ``Cx``, ``R8`` and ``R9``.
-The library has no registers of another architecture.
+The library has no registers of another architecture. With the
+``vmlinux.h`` of an arm64 or riscv64 kernel the type is undefined and the
+build fails, as the build of a C program that uses ``PT_REGS_PARM1()``
+for x86-64 does.
 
 Kernel structs
 --------------
