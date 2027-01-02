@@ -58,10 +58,8 @@ program uses.
 - A setting is a `.rodata` package variable with a linkname, read with
   `runtime/volatile`; a plain read folds into the code and ignores a
   value written into the object. The build refuses an assignment to
-  one. `bpm build` takes no `.bpf.go` source
-  yet: to set one from a Beefile, name the `<name>.bpf.o` that
-  `shirudo build --experimental-go --emit-artifacts` keeps as the
-  `[[upatches]]` source and add a `[[upatches.rodata]]` entry.
+  one. A Beefile sets it with a `[[upatches.rodata]]` entry under the
+  `.bpf.go` source, which `bpm build --experimental-go` compiles.
 - Use `bpf.FetchAdd*`, `bpf.LoadAcquire*` and `bpf.StoreRelease*`, not
   `sync/atomic`, whose loads and stores llc refuses and whose `Add`
   returns the new value. The `bpf-concurrency` skill says where code

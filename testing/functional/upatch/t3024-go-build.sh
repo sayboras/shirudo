@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Authors of shirudo
 #
-# t3024 -- build and sign a Go upatch through --experimental-go.
+# t3024 -- build and sign a Go upatch through --experimental-go, with
+# shirudo build and from a Beefile with bpm build.
 # The usage refusals run against any helper. The cases that run TinyGo
 # and bpf-go-build need a helper built with the stubs of
 # testing/fixtures/tinygo-stub and the driver cargo builds, as
@@ -175,6 +176,57 @@ test_expect_success 'a .bpf.go input refuses the config options' '
 	test ! -e "$work/probe.bpf.upatch"
 '
 
+mkdir -p "$work/pkg/src"
+ln -s "$repo/vendor" "$work/pkg/vendor"
+ln -s "$repo/bpf" "$work/pkg/bpf"
+cp "$work/probe.bpf.go" "$work/pkg/src/"
+touch "$work/pkg/other.bpf.o"
+cat >"$work/pkg/Beefile" <<'TOML'
+[package]
+name = "go-test"
+description = "Go package"
+license = "BSD-2-Clause"
+
+[[upatches]]
+source = "src/probe.bpf.go"
+TOML
+sed 's,src/probe.bpf.go,other.bpf.o,' "$work/pkg/Beefile" >"$work/pkg/NoGo"
+cp "$work/pkg/Beefile" "$work/pkg/GoConfig"
+cat >>"$work/pkg/GoConfig" <<'TOML'
+
+[upatches.config]
+base = "base"
+map = "slots"
+key = 0
+TOML
+
+bpm_build() (
+	cd "$work" && "$repo/shirudo" bpm build pkg --keys-dir keys \
+		--vmlinux "$repo/vendor/linux/vmlinux.h" "$@"
+)
+
+expect_bpm_usage() {
+	bpm_build "$@" && return 1
+	[ "$?" -eq 2 ]
+}
+
+test_expect_success 'bpm build takes a .bpf.go source only with --experimental-go' '
+	expect_bpm_usage --version 2.0.0 >"$work/error" 2>&1 &&
+	grep -Fq "a .bpf.go input requires --experimental-go" "$work/error" &&
+	expect_bpm_usage --version 2.0.0 --file pkg/NoGo --experimental-go \
+		>"$work/error" 2>&1 &&
+	grep -Fq -- "--experimental-go requires a .bpf.go input" "$work/error" &&
+	test ! -e "$work/go-test-2.0.0.bee"
+'
+
+test_expect_success 'bpm build refuses a config upatch written in Go' '
+	! bpm_build --version 2.0.0 --file pkg/GoConfig --experimental-go \
+		>"$work/error" 2>&1 &&
+	grep -Fq "src/probe.bpf.go: a config upatch is written in C" \
+		"$work/error" &&
+	test ! -e "$work/go-test-2.0.0.bee"
+'
+
 if built_with /usr/bin/tinygo && [ ! -e /usr/bin/tinygo ] &&
    [ -e ../vendor/linux/vmlinux.h ]; then
 	test_expect_success 'a missing TinyGo names the release and the variable for its path' '
@@ -207,6 +259,24 @@ build_case 'two builds of a Go source give the same object' '
 	go_build "$work/probe.bpf.go" -o "$work/second.upatch" \
 		--emit-artifacts &&
 	cmp "$work/first.o" "$work/second.o" &&
+	no_work_dir_left
+'
+
+build_case 'a Beefile packages a Go source and its unload' '
+	bpm_build --version 1.0.0 --experimental-go 2>"$work/error" &&
+	! grep -Fq "no member uses --vmlinux" "$work/error" &&
+	tar -xOf "$work/go-test-1.0.0.bee" \
+		go-test-1.0.0/upatches/probe.upatch >"$work/member.upatch" &&
+	tar -xOf "$work/go-test-1.0.0.bee" \
+		go-test-1.0.0/upatches/probe.unload.upatch \
+		>"$work/member.unload.upatch" &&
+	info "$work/member.upatch" probe &&
+	payload=$(sed -n "s/.*\"payload_sha256\" *: *\"\([0-9a-f]*\)\".*/\1/p" \
+		"$work/info") &&
+	test -n "$payload" &&
+	"$S" upatch info "$work/member.unload.upatch" --json |
+		grep -Eq "\"unload_payload_sha256\" *: *\"$payload\"" &&
+	mv "$work/pkg/src/work-dirs" "$work/work-dirs" &&
 	no_work_dir_left
 '
 

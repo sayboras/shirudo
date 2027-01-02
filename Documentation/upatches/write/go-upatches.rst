@@ -214,15 +214,22 @@ of one. :src:`upatches/app-sandbox/app-sandbox.bpf.go` declares the
 outer map that :src:`upatches/app-sandbox/policy/app-sandbox-policy.bpf.c`
 fills.
 
-``bpm build`` takes no ``.bpf.go`` source in a Beefile yet. To set a
-setting with a ``[[upatches.rodata]]`` entry, build the object first and
-name it as the source. ``shirudo build --experimental-go
---emit-artifacts file-open-deny.bpf.go`` keeps the object as
-``file-open-deny.bpf.o`` beside ``file-open-deny.bpf.upatch``. A
-``[[upatches]]`` table with ``source = "file-open-deny.bpf.o"`` then
-takes a ``[[upatches.rodata]]`` entry with ``symbol = "deny_uid"``, as
-:doc:`/reference/formats/beefile` describes, and ``bpm build`` writes
-the generated value into the object before it signs it.
+``bpm build --experimental-go`` compiles a ``.bpf.go`` source that a
+Beefile names. A ``[[upatches.rodata]]`` entry sets a setting by its
+linkname, as :doc:`/reference/formats/beefile` describes, and ``bpm
+build`` writes the generated value into the object before it signs the
+upatch:
+
+.. code-block:: toml
+
+   [[upatches]]
+   source = "file-open-deny.bpf.go"
+
+   [[upatches.rodata]]
+   symbol = "deny_uid"
+   input = "uid.txt"
+   generator = ["python3", "gen_uid.py"]
+   update = ["python3", "gen_uid.py"]
 
 .. _go-decoders:
 

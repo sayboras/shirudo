@@ -25,9 +25,9 @@ Beside most of the C sources is a Go version, ``<name>.bpf.go``, with
 the same programs, maps and upatch name:
 ``userns-unshare-counter`` of ``kernel-obs``, the detectors and
 mitigations of ``kernel-cve``, ``app-sandbox``, ``tls-pqc-kex`` and
-``java-watch``. The Beefiles build the C sources, because ``bpm build``
-takes no ``.bpf.go`` source. :doc:`/upatches/write/go-upatches` says how
-to build a Go version and how to name its object in a Beefile.
+``java-watch``. The Beefiles build the C sources.
+:doc:`/upatches/write/go-upatches` says how to build a Go version, with
+``shirudo build`` or from a Beefile.
 
 Beyond the packages in this tree, third-party projects publish
 registries of upatches, which the `community page

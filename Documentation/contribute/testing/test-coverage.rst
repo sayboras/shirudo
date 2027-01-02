@@ -351,7 +351,10 @@ unit tests offline with the pinned Rust toolchain.
        the cargo-built ``bpf-go-build``, the stub's IR goes through the
        driver into a signed upatch, beside the input or under ``-o``,
        ``--name`` and ``--emit-artifacts``, and two builds of one source
-       give the same object. A TinyGo of another version, one whose
+       give the same object. ``bpm build`` takes a ``.bpf.go`` source
+       only with ``--experimental-go``, refuses one with an
+       ``[upatches.config]`` table, and packs the load and the unload of
+       a Go source under its name. A TinyGo of another version, one whose
        version only starts with the pinned one, one with a newer LLVM
        than ``llc`` and a TinyGo that fails are refused. The helper
        removes the ``/tmp/shirudo-go-*`` work directory of every build
