@@ -386,7 +386,7 @@ static int build_upatch_main(int argc, const char **args,
 	}
 	if ((usrc->nr_files || usrc->sysroot) &&
 	    (unload_name || name_has_suffix(input, strlen(input), ".jar"))) {
-		opt_usage(&p, "--sysroot and --uprobe-file go with a .bpf.c or .bpf.o input");
+		opt_usage(&p, "--sysroot and --uprobe-file go with a BPF source or object input");
 		return EXIT_USAGE;
 	}
 

@@ -329,13 +329,15 @@ Options
      - ``<dir>``
      - the host's root
      - A copy of the target's root, where the helper reads the binary of
-       each uprobe section. Only with a ``.bpf.c`` or ``.bpf.o`` input.
+       each uprobe section. Refused with ``--unload``, ``--bpf`` or a
+       ``.jar`` input.
    * - ``--uprobe-file``
      - ``<path>=<file>``, repeatable, once per ``<path>``
      - none
      - The file to read for the uprobe binary ``<path>``, over
        ``--sysroot``. ``<path>`` is absolute and ends at the first ``=``.
-       At most 64. Only with a ``.bpf.c`` or ``.bpf.o`` input.
+       At most 64. Refused with ``--unload``, ``--bpf`` or a ``.jar``
+       input.
    * - ``--emit-artifacts``
      - none
      - off
