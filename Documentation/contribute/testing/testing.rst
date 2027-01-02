@@ -102,6 +102,12 @@ The main shard runs the other end-to-end tests with the operator VM and
 the keepalive backend. The required ``CI end-to-end tests`` check waits
 for both shards.
 
+The ``Go upatches`` job runs :src:`.github/scripts/go-upatches.sh`. It
+installs the pinned TinyGo, builds the Go fixtures and the Go examples of
+:src:`upatches/` and loads them in a guest of the test kernel. It then
+runs ``t3024`` with a helper built for the TinyGo stub. In the other jobs
+``t3024`` skips the cases that need the stub.
+
 The merge queue tests a pull request again on top of the changes that
 land before it, and runs only what such a change most often breaks: the
 gcc and clang jobs of ``Build`` with their unit tests, ``Build every

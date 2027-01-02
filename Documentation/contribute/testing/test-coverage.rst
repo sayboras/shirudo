@@ -2688,14 +2688,14 @@ Commands and procedures
 - Completion against the parsers. :src:`completion/shirudo.bash` keeps its
   option lists by hand, and no test compares them with the options the
   commands accept.
-- A Go build with TinyGo, and a Go upatch on a target. ``t3024`` runs
-  the stub of :src:`testing/fixtures/tinygo-stub/` in place of TinyGo,
-  and no CI job installs TinyGo. No test builds the programs of
-  :src:`testing/fixtures/go/` or the ``.bpf.go`` examples of
-  :src:`upatches/`: :src:`testing/fixtures/go/run.sh` builds them with a
-  TinyGo, compares the programs, maps and settings of each example with
-  those of its C source and loads them in a guest, and a person runs it.
-  No test loads a upatch built from Go through the signed loader.
+- A Go upatch on a target. The ``Go upatches`` job builds the programs
+  of :src:`testing/fixtures/go/` and the ``.bpf.go`` examples of
+  :src:`upatches/` with TinyGo, compares the programs, maps and settings
+  of each example with those of its C source and loads them unsigned in a
+  guest. It attaches none of them, and no test loads a upatch built from
+  Go through the signed loader. ``shirudo build`` itself is tested by
+  ``t3024`` with the stub of :src:`testing/fixtures/tinygo-stub/` in place
+  of TinyGo.
 
 Units and boot
 ~~~~~~~~~~~~~~

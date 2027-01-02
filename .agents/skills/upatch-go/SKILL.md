@@ -120,9 +120,9 @@ or the current directory, else from `$(sharedir)/shirudo/bpf/go`.
 ("missing function body") and at `runtime/volatile`, which only TinyGo
 has, so gofmt is the check that applies.
 
-No CI job has TinyGo, and the tests run a TinyGo stub. After a change to
-a fixture, to `bpf/go/` or to `vendor/bpf-rs/bpf-go/`, run the fixtures
-through a real TinyGo:
+t3024 runs a TinyGo stub. After a change to a fixture, to `bpf/go/` or
+to `vendor/bpf-rs/bpf-go/`, run the fixtures through a real TinyGo, as
+the `Go upatches` job of CI does:
 
 ```sh
 make -f Makefile.shirudo bpf-rs-driver
@@ -162,7 +162,9 @@ Dependabot does not see TinyGo, so the pin moves by hand.
 
 1. Download the release archive from
    https://github.com/tinygo-org/tinygo/releases and compare its SHA-256
-   digest with the one the release page gives for it.
+   digest with the one the release page gives for it. Set
+   `TINYGO_SHA256` in `.github/scripts/go-upatches.sh` to the digest of
+   the amd64 archive.
 2. Set `SHIRUDO_TINYGO_VERSION` in `Makefile.version`, and change every
    other place that names the old release or the LLVM it bundles:
 

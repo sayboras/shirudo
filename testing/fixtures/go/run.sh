@@ -4,11 +4,11 @@
 #
 # testing/fixtures/go/run.sh -- build the Go fixtures beside this script
 # and the Go examples of upatches/ with a real TinyGo and check the
-# objects. The tests run a TinyGo stub,
-# and no CI job has TinyGo, so this script is the check of the fixtures,
-# of bpf/go/ and of what bpf-go-build makes of TinyGo's output. It builds
-# each source twice through bpf-go-build. The two objects must be the
-# same and hold none of the shim's functions. A fixture must define the
+# objects. t3024 runs a TinyGo stub, so this script is the check of the
+# fixtures, of bpf/go/ and of what bpf-go-build makes of TinyGo's
+# output. CI runs it from .github/scripts/go-upatches.sh. It builds each
+# source twice through bpf-go-build. The two objects must be the same
+# and hold none of the shim's functions. A fixture must define the
 # programs, maps and settings listed below, an example those of the C
 # source beside it, no more and no fewer. With KERNEL_DIR, a guest of
 # that kernel then loads each object, so that its verifier checks them.
@@ -17,9 +17,10 @@
 #
 # TINYGO is the TinyGo release Makefile.version pins. BPF_GO_BUILD is the
 # driver, vendor/bpf-rs/target/release/bpf-go-build unless set, which
-# make bpf-rs-driver builds. KERNEL_DIR holds the bzImage of a staged test
-# kernel, as artifacts/bpf-next-kernel-debs does. The guest step runs on
-# x86-64 with KVM and needs qemu-system-x86_64, cpio and bpftool.
+# make -f Makefile.shirudo bpf-rs-driver builds. KERNEL_DIR holds the
+# bzImage of a staged test kernel, as artifacts/bpf-next-kernel-debs does.
+# The guest step runs on x86-64 with KVM and needs qemu-system-x86_64,
+# cpio and bpftool.
 
 set -eu
 
@@ -48,7 +49,7 @@ case $TINYGO in
 *) die "TINYGO must be an absolute path, not $TINYGO" ;;
 esac
 [ -x "$TINYGO" ] || die "cannot execute $TINYGO"
-[ -x "$driver" ] || die "no driver at $driver; run make bpf-rs-driver"
+[ -x "$driver" ] || die "no driver at $driver; run make -f Makefile.shirudo bpf-rs-driver"
 [ -r "$vmlinux_h" ] || die "no $vmlinux_h; run make"
 need "$readelf" binutils
 need go go
